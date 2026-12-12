@@ -1,0 +1,354 @@
+import SwiftUI
+import UIKit
+
+struct LicenseExpiryKey: EnvironmentKey {
+    static let defaultValue: Date? = nil
+}
+
+extension EnvironmentValues {
+    var licenseExpiry: Date? {
+        get { self[LicenseExpiryKey.self] }
+        set { self[LicenseExpiryKey.self] = newValue }
+    }
+}
+
+private struct LicenseActiveUsersKey: EnvironmentKey {
+    static let defaultValue = "--"
+}
+
+extension EnvironmentValues {
+    var licenseActiveUsers: String {
+        get { self[LicenseActiveUsersKey.self] }
+        set { self[LicenseActiveUsersKey.self] = newValue }
+    }
+}
+
+/// Gate de licenciamento independente para apps SwiftUI convencionais.
+/// Use: LicenseGateCloudflare { SuaTelaPrincipal() }
+struct LicenseGateCloudflare<Content: View>: View {
+    @AppStorage("license.savedKey") private var savedKey = ""
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var key = ""
+    @State private var authorized = false
+    @State private var expiryDate: Date?
+    @State private var busy = false
+    @State private var message = ""
+    @State private var activeUsersText = "--"
+
+    private let content: () -> Content
+    private let endpoint = URL(string: "https://teus7x-api.teus7x.workers.dev/validate")!
+    private let statsEndpoint = URL(string: "https://teus7x-api.teus7x.workers.dev/stats")!
+
+    init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    private struct ValidationRequest: Encodable {
+        let key: String
+        let device: String
+    }
+
+    private struct ValidationResponse: Decodable {
+        let valido: Bool?
+        let expires: Double?
+        let erro: String?
+    }
+
+    private struct StatsResponse: Decodable {
+        let activeUsers: Int?
+        let active_users: Int?
+        let totalActive: Int?
+    }
+
+    var body: some View {
+        Group {
+            if authorized {
+                content()
+                    .environment(\.licenseExpiry, expiryDate)
+                    .environment(\.licenseActiveUsers, activeUsersText)
+            } else {
+                loginScreen
+            }
+        }
+        .task {
+            key = savedKey
+            await refreshStats()
+            if !savedKey.isEmpty {
+                await validate(savedKey)
+            }
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                } catch {
+                    return
+                }
+                await refreshStats()
+                if scenePhase == .active && authorized && !busy {
+                    await validate(savedKey)
+                }
+            }
+        }
+        .task(id: expiryDate) {
+            guard let deadline = expiryDate else { return }
+            while !Task.isCancelled {
+                if Date() >= deadline {
+                    authorized = false
+                    savedKey = ""
+                    message = "Key expirada"
+                    return
+                }
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                } catch {
+                    return
+                }
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                Task {
+                    await refreshStats()
+                    if authorized && !busy {
+                        await validate(savedKey)
+                    }
+                }
+            }
+        }
+    }
+
+    private var loginScreen: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                LinearGradient(
+                    colors: [
+                        Color.black,
+                        Color(red: 0.11, green: 0.0, blue: 0.015).opacity(0.85),
+                        Color.black
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    Spacer(minLength: 44)
+
+                    VStack(spacing: 18) {
+                        Image("LoginBrand")
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                            .frame(width: min(geometry.size.width * 0.56, 240),
+                                   height: min(geometry.size.width * 0.56, 240))
+                            .clipShape(Circle())
+                            .shadow(color: .red.opacity(0.22), radius: 18, y: 4)
+
+                        Text("EXTERNAL")
+                            .font(.system(size: 33, weight: .heavy, design: .rounded))
+                            .tracking(4)
+                            .foregroundColor(Color(red: 1, green: 0.17, blue: 0.2))
+
+                        Text("ENTRAR NA SUA CONTA")
+                            .font(.system(size: 12, weight: .semibold))
+                            .tracking(2.6)
+                            .foregroundColor(.white.opacity(0.72))
+                    }
+
+                    Spacer(minLength: 48)
+
+                    VStack(spacing: 20) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(Color(red: 1, green: 0.22, blue: 0.26))
+
+                            TextField("Key", text: $key)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled(true)
+                                .foregroundColor(.white)
+                                .disabled(busy)
+                                .onSubmit { submit() }
+                        }
+                        .padding(.horizontal, 18)
+                        .frame(height: 56)
+                        .background(Color(red: 0.07, green: 0.07, blue: 0.08).opacity(0.92))
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18)
+                                .stroke(Color.white.opacity(0.13), lineWidth: 1.2)
+                        )
+
+                        Button(action: submit) {
+                            HStack {
+                                if busy {
+                                    ProgressView()
+                                        .tint(.white)
+                                } else {
+                                    Text("ENTRAR")
+                                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                        .tracking(2)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.right")
+                                    .font(.system(size: 21, weight: .bold))
+                            }
+                            .padding(.horizontal, 24)
+                            .frame(height: 58)
+                            .foregroundColor(.white)
+                            .background(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 1, green: 0.25, blue: 0.34),
+                                        Color(red: 0.93, green: 0.03, blue: 0.12)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                        }
+                        .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        if !message.isEmpty {
+                            Text(message)
+                                .font(.footnote)
+                                .foregroundColor(.red)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .frame(maxWidth: 420)
+
+                    Spacer(minLength: 44)
+
+                    VStack(spacing: 3) {
+                        HStack(spacing: 9) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(Color(red: 1, green: 0.18, blue: 0.22))
+
+                            Text("USUÁRIOS ATIVOS")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(1.0)
+                                .foregroundColor(.white.opacity(0.82))
+                        }
+
+                        Text(activeUsersText)
+                            .font(.system(size: 19, weight: .heavy, design: .rounded))
+                            .foregroundColor(Color(red: 1, green: 0.15, blue: 0.2))
+                    }
+                    .padding(.bottom, 34)
+                }
+                .padding(.horizontal, 22)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func submit() {
+        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !value.isEmpty else { return }
+        Task { await validate(value) }
+    }
+
+    @MainActor
+    private func refreshStats() async {
+        do {
+            let (data, response) = try await URLSession.shared.data(from: statsEndpoint)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                activeUsersText = "--"
+                return
+            }
+            if let stats = try? JSONDecoder().decode(StatsResponse.self, from: data) {
+                if let value = stats.activeUsers ?? stats.active_users ?? stats.totalActive {
+                    activeUsersText = String(value)
+                } else {
+                    activeUsersText = "--"
+                }
+            } else if
+                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let value = (json["activeUsers"] as? Int) ?? (json["active_users"] as? Int) ?? (json["totalActive"] as? Int) {
+                activeUsersText = String(value)
+            } else {
+                activeUsersText = "--"
+            }
+        } catch {
+            activeUsersText = "--"
+        }
+    }
+
+    @MainActor
+    private func validate(_ value: String) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+
+        guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
+            authorized = false
+            message = "Não foi possível identificar este dispositivo."
+            return
+        }
+
+        do {
+            var request = URLRequest(
+                url: endpoint,
+                cachePolicy: .reloadIgnoringLocalCacheData,
+                timeoutInterval: 15
+            )
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(
+                ValidationRequest(key: value, device: deviceID)
+            )
+
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw URLError(.badServerResponse)
+            }
+
+            let result = try JSONDecoder().decode(ValidationResponse.self, from: data)
+
+            guard http.statusCode == 200, result.valido == true else {
+                authorized = false
+                expiryDate = nil
+                savedKey = ""
+                message = result.erro ?? "Key inválida, bloqueada ou vinculada a outro dispositivo."
+                return
+            }
+
+            guard let expiresMilliseconds = result.expires,
+                  expiresMilliseconds.isFinite,
+                  expiresMilliseconds > 0 else {
+                authorized = false
+                expiryDate = nil
+                savedKey = ""
+                message = "O servidor não retornou uma validade válida."
+                return
+            }
+
+            let deadline = Date(timeIntervalSince1970: expiresMilliseconds / 1000)
+            guard deadline > Date() else {
+                authorized = false
+                expiryDate = nil
+                savedKey = ""
+                message = "Key expirada."
+                return
+            }
+
+            expiryDate = deadline
+            savedKey = value
+            key = value
+            message = ""
+            authorized = true
+        } catch {
+            authorized = false
+            expiryDate = nil
+            message = "Não foi possível verificar a Key. Verifique sua conexão e tente novamente."
+        }
+    }
+}
