@@ -58,7 +58,6 @@ enum PatchProjectLibrary {
     }
 
     static func load(fileManager: FileManager = .default) -> [PatchLibraryItem] {
-        installBundledPatches(fileManager: fileManager)
         guard let root = try? packageRootURL(fileManager: fileManager),
               let urls = try? fileManager.contentsOfDirectory(
                 at: root,
@@ -118,56 +117,6 @@ enum PatchProjectLibrary {
         }
         return byID.values.sorted {
             ($0.project?.updatedAt ?? .distantPast) > ($1.project?.updatedAt ?? .distantPast)
-        }
-    }
-
-
-    /// Copies the bundled starter patches into the user's patch library once.
-    /// Existing packages are never overwritten, so user edits and deletions persist.
-    private static func installBundledPatches(fileManager: FileManager) {
-        guard let bundledURL = Bundle.main.url(
-            forResource: "BundledPatches",
-            withExtension: nil
-        ),
-        let root = try? packageRootURL(fileManager: fileManager),
-        let bundledFiles = try? fileManager.contentsOfDirectory(
-            at: bundledURL,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
-        ),
-        let installedFiles = try? fileManager.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
-        ) else { return }
-
-        var installedIDs = Set<UUID>()
-        for candidate in installedFiles where ["3105", "3106"].contains(candidate.pathExtension.lowercased()) {
-            guard let candidateData = try? Data(contentsOf: candidate),
-                  let candidateSummary = try? PatchPackageCodec.inspect(candidateData) else { continue }
-            installedIDs.insert(candidateSummary.packageID)
-        }
-
-        for sourceURL in bundledFiles where ["3105", "3106"].contains(sourceURL.pathExtension.lowercased()) {
-            do {
-                let data = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
-                let summary = try PatchPackageCodec.inspect(data)
-                guard !installedIDs.contains(summary.packageID) else { continue }
-
-                let baseName = sourceURL.deletingPathExtension().lastPathComponent
-                var destination = root.appendingPathComponent(sourceURL.lastPathComponent)
-                var suffix = 2
-                while fileManager.fileExists(atPath: destination.path) {
-                    destination = root
-                        .appendingPathComponent("\(baseName)-\(suffix)")
-                        .appendingPathExtension(sourceURL.pathExtension)
-                    suffix += 1
-                }
-                try data.write(to: destination, options: [.atomic, .completeFileProtection])
-                installedIDs.insert(summary.packageID)
-            } catch {
-                log("patch: bundled patch skipped: \(sourceURL.lastPathComponent)")
-            }
         }
     }
 
