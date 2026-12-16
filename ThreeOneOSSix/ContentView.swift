@@ -53,7 +53,6 @@ struct ContentView: View {
             }
         }
         .tint(AppTheme.accent)
-        .preferredColorScheme(.dark)
         .imageScale(.small)
         .onChange(of: patchDraftCoordinator.request?.id) { requestID in
             if requestID != nil { tabNavigation.select(AppSection.installed.rawValue) }
@@ -87,6 +86,22 @@ struct ContentView: View {
                 ScanRunningBanner()
                     .environmentObject(scanCoordinator)
                     .environment(\.appLanguage, language)
+            }
+        }
+        .overlay(alignment: .top) {
+            // Kernel devices need a ran-once-per-launch unlock. The banner is
+            // top-aligned so it reads before any list content, and only shows
+            // while the chain has not succeeded — a settled failure stays
+            // visible through the Unlock screen rather than nagging here.
+            if appState.needsUnlock {
+                NavigationLink {
+                    UnlockView()
+                } label: {
+                    UnlockBanner()
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
             }
         }
         .patchStorePresentation(patchStore)
