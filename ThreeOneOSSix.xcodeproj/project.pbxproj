@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		3106FA010000000000000001 /* VoicePrompts in Resources */ = {isa = PBXBuildFile; fileRef = 3106FA010000000000000002; };
-		3106F001 /* BundledPatches in Resources */ = {isa = PBXBuildFile; fileRef = 3106F002; };
 		3105A200 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105A020; };
 		3105A201 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105A021; };
 		3105A203 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105A023; };
@@ -157,7 +156,6 @@
 
 /* Begin PBXFileReference section */
 		3106FA010000000000000002 /* VoicePrompts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = VoicePrompts; sourceTree = "<group>"; };
-		3106F002 /* BundledPatches */ = {isa = PBXFileReference; lastKnownFileType = folder; path = BundledPatches; sourceTree = "<group>"; };
 		3105A010 /* 3106.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "3106.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3105A020 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		3105A021 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -361,7 +359,6 @@
 				3106W032 /* ThreeOneOSSix.entitlements */,
 				3105A120 /* Localizable.strings */,
 				3105A031 /* Assets.xcassets */,
-				3106F002 /* BundledPatches */,
 				3106FA010000000000000002 /* VoicePrompts */,
 			);
 			path = ThreeOneOSSix;
@@ -616,7 +613,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3106F001 /* BundledPatches in Resources */,
 				3106FA010000000000000001 /* VoicePrompts in Resources */,
 				3105A211,
 				3105A228,

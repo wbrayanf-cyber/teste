@@ -1,17 +1,25 @@
 import SwiftUI
 import UIKit
 import AVFoundation
+import UniformTypeIdentifiers
 
 struct RoyalDashboardView: View {
     @EnvironmentObject private var store: PatchProjectStore
     @State private var workingIDs = Set<UUID>()
     @State private var actionError: String?
     @State private var actionSuccess: String?
+    @State private var showImporter = false
 
     private let red = Color(red: 1, green: 0, blue: 0)
     private let panel = Color.clear
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let background = Color.black
+
+    private static let importAllowedContentTypes: [UTType] = [
+        UTType(filenameExtension: "3106") ?? .data,
+        UTType(filenameExtension: "3105") ?? .data,
+        .data
+    ]
 
     private func font(_ size: CGFloat) -> Font { .system(size: size, weight: .bold, design: .rounded) }
 
@@ -86,6 +94,21 @@ struct RoyalDashboardView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .patchStorePresentation(store)
+            .sheet(isPresented: $showImporter) {
+                FileDocumentPicker(
+                    allowedContentTypes: Self.importAllowedContentTypes,
+                    copiesSelectedDocument: true,
+                    allowsMultipleSelection: false,
+                    onSelection: { result in
+                        showImporter = false
+                        if case .success(let urls) = result, let url = urls.first {
+                            store.importPackage(at: url)
+                        }
+                    },
+                    onCancel: { showImporter = false }
+                )
+                .ignoresSafeArea()
+            }
             .alert(actionSuccess != nil ? "FEITO" : "Arquivo", isPresented: Binding(
                 get: { actionError != nil || actionSuccess != nil },
                 set: { if !$0 { actionError = nil; actionSuccess = nil } }
@@ -170,6 +193,25 @@ struct RoyalDashboardView: View {
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                Text("TODOS OS ARQUIVOS")
+                    .font(font(16)).tracking(1.2).foregroundStyle(.white)
+                Spacer(minLength: 4)
+                Button {
+                    showImporter = true
+                } label: {
+                    Label("IMPORTAR ARQUIVO", systemImage: "square.and.arrow.down")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .tracking(0.4)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 12)
+                        .background(red, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isBusy)
+            }
+
             if listedFiles.isEmpty {
                 Text("Nenhum arquivo disponível.")
                     .font(font(12)).foregroundStyle(.gray)

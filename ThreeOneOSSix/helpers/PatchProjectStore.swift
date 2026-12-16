@@ -38,7 +38,7 @@ final class PatchProjectStore: ObservableObject {
     private var pendingUnlock: PendingUnlock?
 
     init() {
-        Self.installBundledPatchesIfNeeded()
+        Self.removePreviouslyBundledAndImportedPackagesOnce()
         isBusy = true
         Task.detached(priority: .userInitiated) { [weak self] in
             let loadedItems = PatchProjectLibrary.load()
@@ -46,17 +46,23 @@ final class PatchProjectStore: ObservableObject {
         }
     }
 
-    // Bundled .3105 files are copied only if absent; existing imports remain intact.
-    private static func installBundledPatchesIfNeeded() {
-        guard let bundledURL = Bundle.main.resourceURL?.appendingPathComponent("BundledPatches", isDirectory: true),
-              let files = try? FileManager.default.contentsOfDirectory(at: bundledURL, includingPropertiesForKeys: nil),
-              let destination = try? PatchProjectLibrary.packageRootURL() else { return }
-        for file in files where file.pathExtension.lowercased() == "3105" {
-            let target = destination.appendingPathComponent(file.lastPathComponent)
-            if !FileManager.default.fileExists(atPath: target.path) {
-                try? FileManager.default.copyItem(at: file, to: target)
-            }
+    // Clear the old preloaded library once when upgrading to the empty-library version.
+    // The migration flag ensures packages imported after this launch are preserved.
+    private static func removePreviouslyBundledAndImportedPackagesOnce() {
+        let defaults = UserDefaults.standard
+        let migrationKey = "3106.emptyLibraryMigration.v1"
+        guard !defaults.bool(forKey: migrationKey),
+              let root = try? PatchProjectLibrary.packageRootURL(),
+              let files = try? FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]
+              ) else { return }
+
+        for file in files where ["3105", "3106"].contains(file.pathExtension.lowercased()) {
+            try? FileManager.default.removeItem(at: file)
         }
+        defaults.set(true, forKey: migrationKey)
     }
 
     func reload() {
