@@ -1,5 +1,7 @@
 import SwiftUI
 import UIKit
+import Security
+import CryptoKit
 
 struct LicenseExpiryKey: EnvironmentKey {
     static let defaultValue: Date? = nil
@@ -36,34 +38,43 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var message = ""
     @State private var motivoLogin = ""
     private var avisoLogin: some View {
-        let icon: String
-        let color: Color
-        switch motivoLogin {
-        case "blocked": icon = "lock.fill"; color = .red
-        case "expired": icon = "clock.fill"; color = .orange
-        case "frozen": icon = "snowflake"; color = .cyan
-        case "device": icon = "iphone"; color = .orange
-        case "network": icon = "wifi.exclamationmark"; color = .yellow
-        default: icon = "exclamationmark.circle.fill"; color = .red
-        }
-        return HStack(spacing: 10) {
-            Image(systemName: icon).foregroundColor(color).accessibilityHidden(true)
-            Text(message).font(.footnote.weight(.semibold)).foregroundColor(.white)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity)
-        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.48), lineWidth: 1))
+        Text(message)
+            .font(.footnote)
+            .foregroundColor(.red)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
     }
     @State private var activeUsersText = "--"
 
+    @State private var initialSyncBusy = false
+    @State private var attemptedSyncKeys: Set<String> = []
+    private let initialSync: (() async throws -> Void)?
     private let content: () -> Content
     private let endpoint = URL(string: "https://teus7x-api.teus7x.workers.dev/validate")!
     private let statsEndpoint = URL(string: "https://teus7x-api.teus7x.workers.dev/stats")!
 
-    init(@ViewBuilder content: @escaping () -> Content) {
+    init(initialSync: (() async throws -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.initialSync = initialSync
         self.content = content
+    }
+
+    // Para aplicativos independentes: o callback deve retornar somente após
+    // a sincronização bem-sucedida de documentos legítimos.
+    @MainActor private func syncOnce(_ value: String) async {
+        guard let initialSync = initialSync, !initialSyncBusy else { return }
+        let digest = SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+        let marker = "license.initialSync.v1." + digest
+        guard !UserDefaults.standard.bool(forKey: marker), !attemptedSyncKeys.contains(marker) else { return }
+        attemptedSyncKeys.insert(marker)
+        initialSyncBusy = true
+        defer { initialSyncBusy = false }
+        do {
+            try await initialSync()
+            UserDefaults.standard.set(true, forKey: marker)
+        } catch {
+            // Não registrar sucesso quando a operação falhar.
+        }
     }
 
     private struct ValidationRequest: Encodable {
@@ -119,7 +130,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     authorized = false
                     savedKey = ""
                     motivoLogin = "expired"
-                    message = "Chave expirada. Renove seu acesso."
+                    message = "Chave expirada"
                     return
                 }
                 do {
@@ -187,7 +198,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         orbitalLogo(min(geometry.size.width * 0.54, 220))
                         VStack(spacing: 14) {
                             VStack(spacing: 6) {
-                                Text("EXTERNAL").font(.system(size: 32, weight: .heavy, design: .rounded))
+                                Text("LICENÇA").font(.system(size: 32, weight: .heavy, design: .rounded))
                                     .foregroundColor(.red)
                                 Text("Entrar na sua conta").foregroundColor(.white.opacity(0.9))
                             }
@@ -302,13 +313,13 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     @MainActor
     private func validate(_ value: String) async {
-        guard !busy else { return }
+        guard !busy, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         message = ""
         motivoLogin = ""
         busy = true
         defer { busy = false }
 
-        guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
+        guard let deviceID = PersistentLicenseDevice.identifier() else {
             authorized = false
             message = "Não foi possível identificar este dispositivo."
             return
@@ -343,13 +354,13 @@ struct LicenseGateCloudflare<Content: View>: View {
             guard http.statusCode == 200, result.valido == true else {
                 authorized = false
                 expiryDate = nil
-                savedKey = ""
                 motivoLogin = result.motivo ?? ""
+                if ["blocked", "expired", "frozen", "invalid"].contains(motivoLogin) { savedKey = "" }
                 switch motivoLogin {
-                case "blocked": message = "Chave bloqueada. Entre em contato com o suporte."
-                case "expired": message = "Chave expirada. Renove seu acesso."
-                case "frozen": message = "Chave congelada. Aguarde a liberação."
-                case "invalid": message = "Chave inválida. Confira o código digitado."
+                case "blocked": message = "Chave bloqueada"
+                case "expired": message = "Chave expirada"
+                case "frozen", "paused": message = "Chave pausada"
+                case "invalid": message = "Chave inválida"
                 default: message = result.erro ?? "Não foi possível validar a chave."
                 }
                 return
@@ -371,19 +382,17 @@ struct LicenseGateCloudflare<Content: View>: View {
                 expiryDate = nil
                 savedKey = ""
                 motivoLogin = "expired"
-                message = "Chave expirada. Renove seu acesso."
+                message = "Chave expirada"
                 return
             }
 
-            let primeiraValidacao = !authorized
             expiryDate = deadline
             savedKey = value
             key = value
             message = ""
             authorized = true
-            if primeiraValidacao {
-                await RecursosOnlineSync.shared.atualizar(projeto: "3105", key: value, device: deviceID, manual: false)
-            }
+            await syncOnce(value)
+
         } catch {
             authorized = false
             expiryDate = nil
@@ -394,6 +403,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 }
 
 struct TeusOrbitalSky: View {
+    var showTopGlow: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceOrbitalMotion
     @Environment(\.scenePhase) private var orbitalPhase
 
@@ -430,7 +440,7 @@ struct TeusOrbitalSky: View {
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .background {
                     RadialGradient(
-                        colors: [Color(red: 0.29, green: 0, blue: 0.03), .black],
+                        colors: [showTopGlow ? Color(red: 0.29, green: 0, blue: 0.03) : Color.black, .black],
                         center: .top,
                         startRadius: 0,
                         endRadius: 460
@@ -443,5 +453,28 @@ struct TeusOrbitalSky: View {
         .background(Color.black.ignoresSafeArea())
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+private enum PersistentLicenseDevice {
+    @MainActor static func identifier() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.license.device", kSecAttrAccount as String: "identifier"]
+        var read = query
+        read[kSecReturnData as String] = true
+        read[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(read as CFDictionary, &result)
+        if status == errSecSuccess {
+            guard let data = result as? Data else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+        guard status == errSecItemNotFound else { return nil }
+        guard let value = UIDevice.current.identifierForVendor?.uuidString else { return nil }
+        var item = query
+        item[kSecValueData as String] = Data(value.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let added = SecItemAdd(item as CFDictionary, nil)
+        if added == errSecDuplicateItem { return identifier() }
+        return added == errSecSuccess ? value : nil
     }
 }
