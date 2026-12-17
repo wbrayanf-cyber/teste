@@ -1,0 +1,9 @@
+name = "chat-ai"
+main = "worker.mjs"
+compatibility_date = "2026-12-13"
+[ai]
+binding = "AI"
+[[ratelimits]]
+name = "CHAT_LIMIT"
+namespace_id = "31053106"
+simple = { limit = 5, period = 60 }
