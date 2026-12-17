@@ -110,13 +110,7 @@ struct OnboardingView: View {
 
     private var languagePage: some View {
         VStack(spacing: 24) {
-            Image("LoginBrand")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: 72, height: 72)
-                .clipShape(Circle())
-                .accessibilityLabel("TEUS7X")
+            AppLogo(size: 72)
 
             VStack(spacing: 8) {
                 Text(language.text("onboarding.language_title"))

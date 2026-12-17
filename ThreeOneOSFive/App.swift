@@ -6,9 +6,12 @@ struct ThreeOneOSFiveApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator()
+    @StateObject private var patchStore = PatchProjectStore()
     @StateObject private var repositoryStore = PackageRepositoryStore()
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
+    @State private var showOnboarding = OnboardingStore.shouldShow()
     @State private var showAttribution = false
+    @State private var updateOffer: AppUpdateChecker.Offer?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -21,73 +24,76 @@ struct ThreeOneOSFiveApp: App {
         AppLanguage(rawValue: languageCode) ?? .english
     }
 
+    private func checkForUpdate() {
+        Task {
+            guard let offer = await AppUpdateChecker.check() else { return }
+            await MainActor.run { updateOffer = offer }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            PreLicenseHomeView {
-                LicenseGateCloudflare {
-                    AuthorizedLibraryView {
-                        ContentView()
-                .environmentObject(appState)
-                .environmentObject(patchDraftCoordinator)
-                .environmentObject(fileOperationCoordinator)
-                .environmentObject(repositoryStore)
-                .environment(\.appLanguage, language)
-                .environment(\.locale, language.locale)
-            .displayIdentityAttribution(isPresented: $showAttribution, enabled: true)
+            ZStack {
+                ContentView()
+                    .environmentObject(appState)
+                    .environmentObject(patchDraftCoordinator)
+                    .environmentObject(fileOperationCoordinator)
+                    .environmentObject(patchStore)
+                    .environmentObject(repositoryStore)
+                    .environment(\.appLanguage, language)
+                    .environment(\.locale, language.locale)
+                    .opacity(showOnboarding ? 0 : 1)
+                    .allowsHitTesting(!showOnboarding)
+
+                if showOnboarding {
+                    OnboardingView {
+                        OnboardingStore.markCompleted()
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                            showOnboarding = false
+                        }
+                        appState.detectSupport()
+                        checkForUpdate()
+                    }
+                    .environment(\.appLanguage, language)
+                    .environment(\.locale, language.locale)
+                    .transition(
+                        reduceMotion
+                            ? .opacity
+                            : .opacity.combined(with: .scale(scale: 0.98))
+                    )
+                    .zIndex(1)
+                }
+            }
+            .displayIdentityAttribution(isPresented: $showAttribution, enabled: !showOnboarding)
             .sheet(isPresented: $showAttribution) {
                 DisplayAttributionSheet()
             }
+            .alert(item: $updateOffer) { offer in
+                Alert(
+                    title: Text(language.text("update.title")),
+                    message: Text(language.text("update.message", offer.version)),
+                    primaryButton: .default(Text(language.text("update.agree"))) {
+                        UIApplication.shared.open(offer.url)
+                    },
+                    secondaryButton: .cancel(Text(language.text("update.dismiss"))) {
+                        AppUpdateChecker.dismiss(version: offer.version)
+                    }
+                )
+            }
             .onAppear {
-                appState.detectSupport()
+                if !showOnboarding {
+                    appState.detectSupport()
+                    checkForUpdate()
+                }
             }
             .onChange(of: scenePhase) { phase in
-                guard phase == .active else { return }
+                guard phase == .active, !showOnboarding else { return }
                 appState.detectSupport()
             }
             .onOpenURL { url in
                 patchDraftCoordinator.presentImport(url)
             }
-                    }
-                }
-            }
         }
-    }
-}
-
-private struct PreLicenseHomeView<AuthorizedContent: View>: View {
-    @State private var enteredExternal = false
-    let authorizedContent: () -> AuthorizedContent
-
-    init(@ViewBuilder authorizedContent: @escaping () -> AuthorizedContent) {
-        self.authorizedContent = authorizedContent
-    }
-
-    var body: some View {
-        Group {
-            if enteredExternal {
-                authorizedContent()
-            } else {
-                ChatGPTHomeView { command in
-                    if command.trimmingCharacters(in: .whitespacesAndNewlines)
-                        .caseInsensitiveCompare("external") == .orderedSame {
-                        withAnimation(.easeInOut(duration: 0.2)) { enteredExternal = true }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct AuthorizedLibraryView<Content: View>: View {
-    @StateObject private var patchStore = PatchProjectStore()
-    let content: () -> Content
-
-    init(@ViewBuilder content: @escaping () -> Content) {
-        self.content = content
-    }
-
-    var body: some View {
-        content().environmentObject(patchStore)
     }
 }
 
