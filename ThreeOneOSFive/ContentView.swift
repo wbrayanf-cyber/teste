@@ -164,18 +164,30 @@ private struct RoyalDashboardView: View {
         localDocuments = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])) ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    private var localDocumentsPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Arquivos importados").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-            if localDocuments.isEmpty { Text("Nenhum arquivo importado.").font(.caption).foregroundStyle(.secondary) }
-            ForEach(localDocuments, id: \.self) { url in
-                HStack {
-                    Image(systemName: "doc")
-                    Text(url.lastPathComponent).lineLimit(2)
-                    Spacer()
-                }.font(.system(size: 13)).foregroundStyle(.white)
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+    @ViewBuilder private var localDocumentsPanel: some View {
+        if !localDocuments.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Arquivos importados").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                ForEach(localDocuments, id: \.self) { url in
+                    HStack(spacing: 12) {
+                        Image(systemName: "doc.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                        Text(url.lastPathComponent)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(white: 0.07))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.16), lineWidth: 1))
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
     @State private var showLocalImportResult = false
     @State private var localImportResult = ""
@@ -388,8 +400,8 @@ private struct RoyalDashboardView: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
-                    localDocumentsPanel
                     categoryPanel
+                    localDocumentsPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
 
                 }
