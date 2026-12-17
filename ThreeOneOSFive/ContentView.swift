@@ -52,6 +52,15 @@ struct ContentView: View {
                 compactLayout
             }
         }
+        // O céu orbital fica na raiz do app e ignora a safe area; assim
+        // também aparece atrás da barra de status e do contador superior.
+        .background {
+            ZStack {
+                Color.black
+                TeusOrbitalSky()
+            }
+            .ignoresSafeArea(.all)
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -81,7 +90,8 @@ struct ContentView: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity)
-            .background(Color.black)
+            // Transparente para não criar a faixa preta sobre o fundo animado.
+            .background(Color.clear)
         }
         .overlay(alignment: .bottomTrailing) {
             Button { showChat = true } label: {

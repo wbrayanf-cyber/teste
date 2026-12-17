@@ -227,8 +227,8 @@ struct LicenseGateCloudflare<Content: View>: View {
 
                             .frame(maxWidth: 232, minHeight: 44)
                             .foregroundColor(.white)
-                            .background(Capsule().fill(Color.black.opacity(0.85)))
-                            .overlay(Capsule().stroke(Color.gray, lineWidth: 1.5))
+                            .background(Capsule().fill(Color.red))
+                            .overlay(Capsule().stroke(Color.clear, lineWidth: 0))
                         }
                         .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if !message.isEmpty { avisoLogin }
