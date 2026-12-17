@@ -34,6 +34,28 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var expiryDate: Date?
     @State private var busy = false
     @State private var message = ""
+    @State private var motivoLogin = ""
+    private var avisoLogin: some View {
+        let icon: String
+        let color: Color
+        switch motivoLogin {
+        case "blocked": icon = "lock.fill"; color = .red
+        case "expired": icon = "clock.fill"; color = .orange
+        case "frozen": icon = "snowflake"; color = .cyan
+        case "device": icon = "iphone"; color = .orange
+        case "network": icon = "wifi.exclamationmark"; color = .yellow
+        default: icon = "exclamationmark.circle.fill"; color = .red
+        }
+        return HStack(spacing: 10) {
+            Image(systemName: icon).foregroundColor(color).accessibilityHidden(true)
+            Text(message).font(.footnote.weight(.semibold)).foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.48), lineWidth: 1))
+    }
     @State private var activeUsersText = "--"
 
     private let content: () -> Content
@@ -53,6 +75,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         let valido: Bool?
         let expires: Double?
         let erro: String?
+        let motivo: String?
     }
 
     private struct StatsResponse: Decodable {
@@ -95,7 +118,8 @@ struct LicenseGateCloudflare<Content: View>: View {
                 if Date() >= deadline {
                     authorized = false
                     savedKey = ""
-                    message = "Key expirada"
+                    motivoLogin = "expired"
+                    message = "Chave expirada. Renove seu acesso."
                     return
                 }
                 do {
@@ -117,55 +141,62 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
     }
 
+
+    @Environment(\.accessibilityReduceMotion) private var reduceOrbitalMotion
+    @Environment(\.scenePhase) private var orbitalPhase
+
+    private var orbitalPaused: Bool {
+        reduceOrbitalMotion || orbitalPhase != .active
+    }
+
+    private func orbitalLights(_ d: CGFloat, time: Double) -> some View {
+        ZStack {
+            Ellipse().stroke(Color.red, lineWidth: 0.9)
+            ForEach(0..<3, id: \.self) { i in
+                let angle = time * (2.0 * Double.pi / 8.0) + Double(i) * (2.0 * Double.pi / 3.0)
+                Circle().fill(Color.white).frame(width: 5, height: 5)
+                    .shadow(color: .red, radius: 3)
+                    .shadow(color: .red, radius: 6)
+                    .offset(x: d * 0.8 * CGFloat(cos(angle)), y: d * 0.25 * CGFloat(sin(angle)))
+            }
+        }
+        .frame(width: d * 1.6, height: d * 0.5)
+        .shadow(color: .red, radius: 5)
+        .rotationEffect(.degrees(-28))
+    }
+
+    private func orbitalLogo(_ d: CGFloat) -> some View {
+        ZStack {
+            Image("LoginBrand").resizable().scaledToFill()
+                .frame(width: d, height: d).clipShape(Circle())
+                .overlay(Circle().stroke(Color.red.opacity(0.65), lineWidth: 0.7))
+                .shadow(color: .red.opacity(0.25), radius: 20)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: orbitalPaused)) { tick in
+                orbitalLights(d, time: reduceOrbitalMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
     private var loginScreen: some View {
         GeometryReader { geometry in
             ZStack {
-                Color.black.ignoresSafeArea()
-
-                LinearGradient(
-                    colors: [
-                        Color.black,
-                        Color(red: 0.11, green: 0.0, blue: 0.015).opacity(0.85),
-                        Color.black
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    Spacer(minLength: 44)
-
-                    VStack(spacing: 18) {
-                        Image("LoginBrand")
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFill()
-                            .frame(width: min(geometry.size.width * 0.56, 240),
-                                   height: min(geometry.size.width * 0.56, 240))
-                            .clipShape(Circle())
-                            .shadow(color: .red.opacity(0.22), radius: 18, y: 4)
-
-                        Text("EXTERNAL")
-                            .font(.system(size: 33, weight: .heavy, design: .rounded))
-                            .tracking(4)
-                            .foregroundColor(Color(red: 1, green: 0.17, blue: 0.2))
-
-                        Text("ENTRAR NA SUA CONTA")
-                            .font(.system(size: 12, weight: .semibold))
-                            .tracking(2.6)
-                            .foregroundColor(.white.opacity(0.72))
-                    }
-
-                    Spacer(minLength: 48)
-
-                    VStack(spacing: 20) {
+                TeusOrbitalSky()
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 30) {
+                        orbitalLogo(min(geometry.size.width * 0.54, 220))
+                        VStack(spacing: 14) {
+                            VStack(spacing: 6) {
+                                Text("EXTERNAL").font(.system(size: 32, weight: .heavy, design: .rounded))
+                                    .foregroundColor(.red)
+                                Text("Entrar na sua conta").foregroundColor(.white.opacity(0.9))
+                            }
                         HStack(spacing: 14) {
-                            Image(systemName: "lock.fill")
+                            Image(systemName: "key.fill")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundColor(Color(red: 1, green: 0.22, blue: 0.26))
 
-                            TextField("Key", text: $key)
+                            TextField("Sua chave", text: $key)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled(true)
                                 .foregroundColor(.white)
@@ -187,64 +218,33 @@ struct LicenseGateCloudflare<Content: View>: View {
                                     ProgressView()
                                         .tint(.white)
                                 } else {
-                                    Text("ENTRAR")
+                                    Text("Entrar")
                                         .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                        .tracking(2)
+                                        .tracking(0.5)
                                 }
-                                Spacer()
-                                Image(systemName: "arrow.right")
-                                    .font(.system(size: 21, weight: .bold))
+
                             }
-                            .padding(.horizontal, 24)
-                            .frame(height: 58)
+
+                            .frame(maxWidth: 232, minHeight: 44)
                             .foregroundColor(.white)
-                            .background(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 1, green: 0.25, blue: 0.34),
-                                        Color(red: 0.93, green: 0.03, blue: 0.12)
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                            .background(Capsule().fill(Color.black.opacity(0.85)))
+                            .overlay(Capsule().stroke(Color.gray, lineWidth: 1.5))
                         }
                         .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                        if !message.isEmpty {
-                            Text(message)
-                                .font(.footnote)
-                                .foregroundColor(.red)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
+                        if !message.isEmpty { avisoLogin }
                         }
+                        .frame(maxWidth: 310)
+                        .padding(.vertical, 6)
+                        .background(Color.clear)
+                        Label("\(activeUsersText) usuários ativos", systemImage: "person.2.fill")
+                            .font(.subheadline).foregroundColor(.red)
+                            .padding(.horizontal, 16).padding(.vertical, 9)
+                            .background(Capsule().fill(Color.black))
                     }
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: 420)
-
-                    Spacer(minLength: 44)
-
-                    VStack(spacing: 3) {
-                        HStack(spacing: 9) {
-                            Image(systemName: "person.2.fill")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundColor(Color(red: 1, green: 0.18, blue: 0.22))
-
-                            Text("USUÁRIOS ATIVOS")
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(1.0)
-                                .foregroundColor(.white.opacity(0.82))
-                        }
-
-                        Text(activeUsersText)
-                            .font(.system(size: 19, weight: .heavy, design: .rounded))
-                            .foregroundColor(Color(red: 1, green: 0.15, blue: 0.2))
-                    }
-                    .padding(.bottom, 34)
+                    .padding(20)
+                    .frame(maxWidth: 440, minHeight: geometry.size.height)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 22)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .preferredColorScheme(.dark)
@@ -285,6 +285,8 @@ struct LicenseGateCloudflare<Content: View>: View {
     @MainActor
     private func validate(_ value: String) async {
         guard !busy else { return }
+        message = ""
+        motivoLogin = ""
         busy = true
         defer { busy = false }
 
@@ -311,13 +313,27 @@ struct LicenseGateCloudflare<Content: View>: View {
                 throw URLError(.badServerResponse)
             }
 
+            if http.statusCode >= 500 || http.statusCode == 429 {
+                authorized = false
+                expiryDate = nil
+                motivoLogin = "network"
+                message = "Servidor indisponível. Tente novamente em instantes."
+                return
+            }
             let result = try JSONDecoder().decode(ValidationResponse.self, from: data)
 
             guard http.statusCode == 200, result.valido == true else {
                 authorized = false
                 expiryDate = nil
                 savedKey = ""
-                message = result.erro ?? "Key inválida, bloqueada ou vinculada a outro dispositivo."
+                motivoLogin = result.motivo ?? ""
+                switch motivoLogin {
+                case "blocked": message = "Chave bloqueada. Entre em contato com o suporte."
+                case "expired": message = "Chave expirada. Renove seu acesso."
+                case "frozen": message = "Chave congelada. Aguarde a liberação."
+                case "invalid": message = "Chave inválida. Confira o código digitado."
+                default: message = result.erro ?? "Não foi possível validar a chave."
+                }
                 return
             }
 
@@ -336,7 +352,8 @@ struct LicenseGateCloudflare<Content: View>: View {
                 authorized = false
                 expiryDate = nil
                 savedKey = ""
-                message = "Key expirada."
+                motivoLogin = "expired"
+                message = "Chave expirada. Renove seu acesso."
                 return
             }
 
@@ -352,7 +369,49 @@ struct LicenseGateCloudflare<Content: View>: View {
         } catch {
             authorized = false
             expiryDate = nil
-            message = "Não foi possível verificar a Key. Verifique sua conexão e tente novamente."
+            motivoLogin = "network"
+            message = error is URLError ? "Falha de conexão. Tente novamente." : "Resposta inválida do servidor. Tente novamente."
         }
     }
+}
+
+struct TeusOrbitalSky: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceOrbitalMotion
+    @Environment(\.scenePhase) private var orbitalPhase
+
+    private var orbitalPaused: Bool {
+        reduceOrbitalMotion || orbitalPhase != .active
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: orbitalPaused)) { tick in
+            let t = reduceOrbitalMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                guard size.width > 0, size.height > 0 else { return }
+                for i in 1...220 {
+                    let seed = Double(i)
+                    let speed = Double(8 + i % 21)
+                    let start = Double((i * 137) % 293) / 293.0 * Double(size.width)
+                    let x = (start + speed * t).truncatingRemainder(dividingBy: Double(size.width))
+                    let base = Double((i * i * 29 + i * 83) % 997) / 997.0
+                    let y = base * Double(size.height) + 9.0 * sin(t * 0.6 + seed)
+                    let pulse = 0.5 + 0.5 * sin(t * 2.0 + seed)
+                    let radius: CGFloat = i % 7 == 0 ? 1.55 : 0.85
+                    let rect = CGRect(x: CGFloat(x)-radius, y: CGFloat(y)-radius,
+                                      width: radius*2, height: radius*2)
+                    if i % 7 == 0 {
+                        context.fill(Path(ellipseIn: rect.insetBy(dx: -2, dy: -2)),
+                                     with: .color(Color.red.opacity(0.16 * pulse)))
+                    }
+                    context.fill(Path(ellipseIn: rect), with: .color(Color.red.opacity(0.35 + 0.65 * pulse)))
+                }
+            }
+            .background(RadialGradient(colors: [Color(red: 0.29, green: 0, blue: 0.03), .black],
+                                       center: .top, startRadius: 0, endRadius: 460))
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
 }

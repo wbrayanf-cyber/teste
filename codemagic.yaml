@@ -28,10 +28,14 @@ workflows:
             echo 'ERROR: App bundle was not produced by xcodebuild.' >&2
             exit 1
           fi
-          mkdir -p "$CM_BUILD_DIR/ipa/Payload"
-          cp -R "$APP_PATH" "$CM_BUILD_DIR/ipa/Payload/"
-          cd "$CM_BUILD_DIR/ipa"
-          zip -qry "$CM_BUILD_DIR/3105-unsigned.ipa" Payload
+          STAGE=$(mktemp -d "$CM_BUILD_DIR/stage.XXXXXXXX")
+          trap 'rm -rf "$STAGE"' EXIT
+          mkdir -p "$STAGE/Payload" "$CM_BUILD_DIR/ipa"
+          cp -R "$APP_PATH" "$STAGE/Payload/"
+          cd "$STAGE"
+          zip -9qry fresh.ipa Payload -x '*/.DS_Store' '*/._*' '*/__MACOSX/*'
+          unzip -tq fresh.ipa
+          mv -f fresh.ipa "$CM_BUILD_DIR/3105-unsigned.ipa"
     artifacts:
       - 3105-unsigned.ipa
       - "**/build/*.log"

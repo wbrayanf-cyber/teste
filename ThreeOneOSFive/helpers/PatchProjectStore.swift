@@ -415,7 +415,9 @@ final class PatchProjectStore: ObservableObject {
     private func finishOperation(successMessageKey: String) {
         reload()
         isBusy = false
-        alert = PatchStoreAlert(titleKey: "common.done", messageKey: successMessageKey)
+        if successMessageKey != "patch.imported_message" {
+            alert = PatchStoreAlert(titleKey: "common.done", messageKey: successMessageKey)
+        }
     }
 
     private func failOperation(_ error: PatchPackageError) {
