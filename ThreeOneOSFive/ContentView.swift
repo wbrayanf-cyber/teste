@@ -392,7 +392,7 @@ private struct RoyalDashboardView: View {
             ScrollView {
                 VStack(spacing: 22) {
                     Button { showLocalImporter = true } label: {
-                        Label("Importar arquivos", systemImage: "square.and.arrow.down")
+                        Label("Importar", systemImage: "square.and.arrow.down")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Color.white)
                             .padding(.vertical, 8)
@@ -401,7 +401,6 @@ private struct RoyalDashboardView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
                     categoryPanel
-                    localDocumentsPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
 
                 }
