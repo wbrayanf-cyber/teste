@@ -290,7 +290,10 @@ private struct RoyalDashboardView: View {
 
     var body: some View {
         ZStack {
+            Color.black.ignoresSafeArea()
             TeusOrbitalSky()
+                .ignoresSafeArea(.all)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
                 VStack(spacing: 22) {
                     statusPanel
@@ -561,24 +564,24 @@ private struct RoyalDashboardView: View {
     // They are imported only when not already present; activation remains a
     // separate user action and only reports success after a real apply.
     private func sincronizacaoAutomatica() async {
-        let inicio = Date()
+        // Sincroniza assim que a tela principal estiver ativa e a chave estiver disponível.
+        // Em caso de falha, tenta novamente após 30 segundos, sem fazer requisições contínuas.
+        var proximaTentativa = Date.distantPast
         while !Task.isCancelled {
             if UIApplication.shared.applicationState == .active,
-               Date().timeIntervalSince(inicio) >= 30,
+               Date() >= proximaTentativa,
                !recursos.carregando,
                !patchStore.isBusy,
                bundledImportQueue.isEmpty,
                let device = UIDevice.current.identifierForVendor?.uuidString,
-               !onlineKey.isEmpty {
+               !onlineKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 recursos.deveConferirServidor = true
                 await recursos.atualizar(projeto: "3105", key: onlineKey, device: device, manual: false)
                 recursos.deveConferirServidor = false
                 prepareBundledImports()
-                if recursos.erro.isEmpty && patchStore.items.isEmpty {
-                    try? await Task.sleep(nanoseconds: 10_000_000_000)
-                }
+                proximaTentativa = Date().addingTimeInterval(recursos.erro.isEmpty ? 300 : 30)
             }
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
     }
 
