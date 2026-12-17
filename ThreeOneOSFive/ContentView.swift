@@ -406,14 +406,6 @@ private struct RoyalDashboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
                 VStack(spacing: 22) {
-                    Button { showLocalImporter = true } label: {
-                        Label("Importar", systemImage: "square.and.arrow.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.white)
-                            .padding(.vertical, 8)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
