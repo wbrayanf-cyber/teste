@@ -176,8 +176,8 @@ private struct RoyalDashboardView: View {
     }
     private var listedFiles: [ListedFile] {
         guard bundledImportPrepared else { return [] }
-        let normalAsset = "assetindexer.u6zffc4yir3dslnj3cxvygaqz58~3d"
-        let maxAsset = "assetindexer.yj~2fw7eku5prkvg51nrkyx4lxid8~3d"
+        let normalAsset = "assetindexer.dpzcmlmuumo4oalw5h6onbhz1ei~3d"
+        let maxAsset = "assetindexer.jv5ox4jagwmtes~2bqunuamjqr5s8~3d"
 
         func gameTargets(_ project: PatchProject) -> Set<String> {
             let paths = project.rules.map(\.relativePath) + project.directories.map(\.relativePath)
@@ -192,6 +192,11 @@ private struct RoyalDashboardView: View {
         }
 
         func packageMatches(_ url: URL, category: String) -> Bool {
+            // HS packages are classified by their published filename, so they
+            // remain visible even when their payload is password protected.
+            if category == "HS" {
+                return url.lastPathComponent.uppercased().hasPrefix("HS ")
+            }
             guard let data = try? PatchProjectLibrary.readPackage(at: url),
                   let project = try? PatchPackageCodec.decode(data, password: nil).project else {
                 return false
@@ -202,7 +207,7 @@ private struct RoyalDashboardView: View {
                 return paths.contains { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/compulsory/ios/gameassetbundles/cache_res.gkllyqzsx4attde55sdmrh9sjoi~3d/") }
             }
             if category == "HOLOGRAMA" {
-                return paths.contains { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/optional/ios/gameassetbundles/shaders.p0k3ug2tfecmbhwmmv~2fu8reudik~3d/") }
+                return paths.contains { $0.lowercased().contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d") }
             }
             let targets = gameTargets(project)
             return (category == "FF NORMAL" || category == "FF MAX") && targets.contains(category)
@@ -222,11 +227,16 @@ private struct RoyalDashboardView: View {
                 let parents = url.deletingLastPathComponent().pathComponents.map { $0.lowercased() }
                 return parents.contains(expected)
             }
-            if selectedCategory == "TEXTURA" {
-                return Self.isTextureDirectory(String(url.deletingLastPathComponent().path.drop(while: { $0 == "/" }))
-                    .replacingOccurrences(of: "Documents/contentcache/Optional/ios/optionalavatarres/gameassetbundles/", with: "documents/contentcache/optional/ios/optionalavatarres/gameassetbundles/", options: .caseInsensitive))
+            if selectedCategory == "HS" {
+                return url.lastPathComponent.uppercased().hasPrefix("HS ")
             }
-            return true
+            if selectedCategory == "TEXTURA" {
+                return Self.isTextureDirectory(String(url.deletingLastPathComponent().path.drop(while: { $0 == "/" })))
+            }
+            if selectedCategory == "HOLOGRAMA" {
+                return url.deletingLastPathComponent().path.lowercased().contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d")
+            }
+            return false
         }
         let documents = (categoryPackages + matchingCategoryFiles).map { url -> ListedFile in
             if let data = try? PatchProjectLibrary.readPackage(at: url),
@@ -240,9 +250,10 @@ private struct RoyalDashboardView: View {
             guard let project = item.project, item.canInspectContents,
                   !bundledPackageIDs.contains(item.id),
                   gameTargets(project).contains(selectedCategory) ||
+                    (selectedCategory == "HS" && (item.packageURL.lastPathComponent.uppercased().hasPrefix("HS ") || project.name.uppercased().hasPrefix("HS "))) ||
                     (selectedCategory == "TEXTURA" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: Self.isTextureDirectory)) ||
                     (selectedCategory == "APOSTADO" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/compulsory/ios/gameassetbundles/cache_res.gkllyqzsx4attde55sdmrh9sjoi~3d/") })) ||
-                    (selectedCategory == "HOLOGRAMA" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/optional/ios/gameassetbundles/shaders.p0k3ug2tfecmbhwmmv~2fu8reudik~3d/") })) else { return nil }
+                    (selectedCategory == "HOLOGRAMA" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: { $0.lowercased().contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d") })) else { return nil }
             return ListedFile(id: "project-\(item.id)", name: cleanPatchName(project.name))
         }
         // De-duplicate by stable project ID, then by normalized visible name.
@@ -272,7 +283,7 @@ private struct RoyalDashboardView: View {
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
-        ("HOLOGRAMA", "gamecontroller.fill"),
+        ("HS", "scope"), ("HOLOGRAMA", "gamecontroller.fill"),
         ("APOSTADO", "bolt.fill"),
         ("TEXTURA", "gearshape.fill")
     ]
@@ -428,7 +439,7 @@ private struct RoyalDashboardView: View {
             ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(categories, id: \.0) { item in
-                    Button { selectedCategory = item.0; if item.0 == "FF NORMAL" || item.0 == "FF MAX" || item.0 == "HOLOGRAMA" || item.0 == "APOSTADO" || item.0 == "TEXTURA" { refreshAssetFiles() } } label: {
+                    Button { selectedCategory = item.0; if item.0 == "FF NORMAL" || item.0 == "FF MAX" || item.0 == "HS" || item.0 == "HOLOGRAMA" || item.0 == "APOSTADO" || item.0 == "TEXTURA" { refreshAssetFiles() } } label: {
                         HStack(spacing: 8) {
                             Image(systemName: item.1).font(.system(size: 13, weight: .bold))
                             Text(item.0).font(.system(size: 12, weight: .bold))
@@ -462,7 +473,7 @@ private struct RoyalDashboardView: View {
                 .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "APOSTADO" || selectedCategory == "TEXTURA" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HS" || selectedCategory == "HOLOGRAMA" || selectedCategory == "APOSTADO" || selectedCategory == "TEXTURA" {
                 if listedFiles.isEmpty {
                     Text("Nenhum arquivo .3105 disponível para \(selectedCategory).")
                         .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
@@ -753,15 +764,14 @@ private struct RoyalDashboardView: View {
     private static func isTextureDirectory(_ path: String) -> Bool {
         let expected = "documents/contentcache/optional/ios/optionalavatarres/gameassetbundles/"
         let normalized = path.replacingOccurrences(of: "\\", with: "/").lowercased()
-        let marker = normalized.range(of: expected)
-        guard let marker else { return false }
-        return marker.lowerBound == normalized.startIndex && normalized.count > expected.count
+        guard let marker = normalized.range(of: expected) else { return false }
+        return normalized.count > normalized.distance(from: normalized.startIndex, to: marker.upperBound)
     }
 
     private func refreshAssetFiles() {
         let assetId = selectedCategory == "FF MAX"
-            ? "YJ~2FW7EkU5pRkVg51NrKyx4LXid8~3D"
-            : "U6Zffc4YIR3DslNj3cXvYGAqz58~3D"
+            ? "JV5ox4JAgWmTes~2BQunuAmJqR5S8~3D"
+            : "dPZCmLmuumo4oaLW5H6oNbHz1EI~3D"
         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
               let enumerator = FileManager.default.enumerator(at: documents,
                   includingPropertiesForKeys: [.isRegularFileKey],
@@ -772,7 +782,7 @@ private struct RoyalDashboardView: View {
         var found: [URL] = []
         for case let url as URL in enumerator {
             guard url.pathExtension.lowercased() == "3105",
-                  (selectedCategory == "TEXTURA" ? Self.isTextureDirectory(String(url.deletingLastPathComponent().path.drop(while: { $0 == "/" }))) : selectedCategory == "APOSTADO" ? (url.deletingLastPathComponent().path + "/").contains("/Documents/contentcache/Compulsory/ios/gameassetbundles/cache_res.GkLlYqzsX4AtTdE55sDMRh9sJOI~3D/") : selectedCategory == "HOLOGRAMA" ? (url.deletingLastPathComponent().path.lowercased() + "/").contains("/documents/contentcache/optional/ios/gameassetbundles/shaders.p0k3ug2tfecmbhwmmv~2fu8reudik~3d/") : url.deletingLastPathComponent().pathComponents.contains(where: { component in
+                  (selectedCategory == "TEXTURA" ? Self.isTextureDirectory(String(url.deletingLastPathComponent().path.drop(while: { $0 == "/" }))) : selectedCategory == "APOSTADO" ? (url.deletingLastPathComponent().path + "/").contains("/Documents/contentcache/Compulsory/ios/gameassetbundles/cache_res.GkLlYqzsX4AtTdE55sDMRh9sJOI~3D/") : selectedCategory == "HOLOGRAMA" ? (url.deletingLastPathComponent().path.lowercased() + "/").contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d") : url.deletingLastPathComponent().pathComponents.contains(where: { component in
                       let name = component.lowercased()
                       return name == "assetindexer.\(assetId.lowercased())"
                   })),

@@ -236,10 +236,28 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .frame(maxWidth: 310)
                         .padding(.vertical, 6)
                         .background(Color.clear)
-                        Label("\(activeUsersText) usuários ativos", systemImage: "person.2.fill")
-                            .font(.subheadline).foregroundColor(.red)
-                            .padding(.horizontal, 16).padding(.vertical, 9)
-                            .background(Capsule().fill(Color.black))
+                        HStack(spacing: 6) {
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .rotationEffect(.degrees(-45))
+                                .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
+                                .accessibilityHidden(true)
+                            Text(activeUsersText)
+                                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(Color.white)
+                            Text("ATIVOS")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(0.7)
+                                .foregroundStyle(Color(white: 0.72))
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(Color(white: 0.105)))
+                        .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("loginActiveUsersCounter")
                     }
                     .padding(20)
                     .frame(maxWidth: 440, minHeight: geometry.size.height)
@@ -384,34 +402,46 @@ struct TeusOrbitalSky: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: orbitalPaused)) { tick in
-            let t = reduceOrbitalMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
-            Canvas { context, size in
-                guard size.width > 0, size.height > 0 else { return }
-                for i in 1...220 {
-                    let seed = Double(i)
-                    let speed = Double(8 + i % 21)
-                    let start = Double((i * 137) % 293) / 293.0 * Double(size.width)
-                    let x = (start + speed * t).truncatingRemainder(dividingBy: Double(size.width))
-                    let base = Double((i * i * 29 + i * 83) % 997) / 997.0
-                    let y = base * Double(size.height) + 9.0 * sin(t * 0.6 + seed)
-                    let pulse = 0.5 + 0.5 * sin(t * 2.0 + seed)
-                    let radius: CGFloat = i % 7 == 0 ? 1.55 : 0.85
-                    let rect = CGRect(x: CGFloat(x)-radius, y: CGFloat(y)-radius,
-                                      width: radius*2, height: radius*2)
-                    if i % 7 == 0 {
-                        context.fill(Path(ellipseIn: rect.insetBy(dx: -2, dy: -2)),
-                                     with: .color(Color.red.opacity(0.16 * pulse)))
+        // O GeometryReader ignora a safe area para calcular a área real da tela.
+        // Assim o Canvas recebe largura e altura completas, inclusive atrás das barras.
+        GeometryReader { geometry in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: orbitalPaused)) { tick in
+                let t = reduceOrbitalMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
+                Canvas { context, size in
+                    guard size.width > 0, size.height > 0 else { return }
+                    for i in 1...220 {
+                        let seed = Double(i)
+                        let speed = Double(8 + i % 21)
+                        let start = Double((i * 137) % 293) / 293.0 * Double(size.width)
+                        let x = (start + speed * t).truncatingRemainder(dividingBy: Double(size.width))
+                        let base = Double((i * i * 29 + i * 83) % 997) / 997.0
+                        let y = base * Double(size.height) + 9.0 * sin(t * 0.6 + seed)
+                        let pulse = 0.5 + 0.5 * sin(t * 2.0 + seed)
+                        let radius: CGFloat = i % 7 == 0 ? 1.55 : 0.85
+                        let rect = CGRect(x: CGFloat(x)-radius, y: CGFloat(y)-radius,
+                                          width: radius*2, height: radius*2)
+                        if i % 7 == 0 {
+                            context.fill(Path(ellipseIn: rect.insetBy(dx: -2, dy: -2)),
+                                         with: .color(Color.red.opacity(0.16 * pulse)))
+                        }
+                        context.fill(Path(ellipseIn: rect), with: .color(Color.red.opacity(0.35 + 0.65 * pulse)))
                     }
-                    context.fill(Path(ellipseIn: rect), with: .color(Color.red.opacity(0.35 + 0.65 * pulse)))
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .background {
+                    RadialGradient(
+                        colors: [Color(red: 0.29, green: 0, blue: 0.03), .black],
+                        center: .top,
+                        startRadius: 0,
+                        endRadius: 460
+                    )
                 }
             }
-            .background(RadialGradient(colors: [Color(red: 0.29, green: 0, blue: 0.03), .black],
-                                       center: .top, startRadius: 0, endRadius: 460))
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(.all)
+        .background(Color.black.ignoresSafeArea())
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-
 }
