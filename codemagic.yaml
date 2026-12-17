@@ -1,34 +1,26 @@
 workflows:
-  ios-unsigned:
-    name: 3106 - iOS IPA (unsigned)
-    max_build_duration: 60
+  ios-build:
+    name: TEUS7X iOS - compilação sem assinatura
     instance_type: mac_mini_m2
+    max_build_duration: 30
     environment:
       xcode: latest
     scripts:
-      - name: Build iOS app
+      - name: Gerar projeto Xcode
         script: |
-          set -euo pipefail
-          xcodebuild -project ThreeOneOSSix.xcodeproj \
-            -scheme 3106 \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath "$CM_BUILD_DIR/build" \
-            CODE_SIGNING_ALLOWED=NO build
-      - name: Package unsigned IPA
+          set -e
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+      - name: Compilar aplicativo iOS
         script: |
-          set -euo pipefail
-          APP="$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/3106.app"
-          if [ ! -d "$APP" ]; then
-            echo "Expected app not found: $APP"
-            find "$CM_BUILD_DIR/build/Build/Products" -maxdepth 3 -name '*.app' -print || true
-            exit 1
-          fi
-          mkdir -p "$CM_BUILD_DIR/ipa/Payload" 
-          cp -R "$APP" "$CM_BUILD_DIR/ipa/Payload/"
-          cd "$CM_BUILD_DIR/ipa"
-          zip -qry 3106-unsigned.ipa Payload
+          set -e
+          xcodebuild -project TeusStandalone.xcodeproj -scheme TeusStandalone -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedData build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Empacotar IPA sem assinatura
+        script: |
+          set -e
+          mkdir -p output/Payload
+          cp -R build/Build/Products/Release-iphoneos/TeusStandalone.app output/Payload/
+          cd output
+          zip -qr TEUS7X-unsigned.ipa Payload
     artifacts:
-      - ipa/*.ipa
-      - build/Build/Products/Release-iphoneos/*.app
+      - output/*.ipa
