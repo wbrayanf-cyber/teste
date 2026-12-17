@@ -155,6 +155,7 @@ struct ContentView: View {
 private struct RoyalDashboardView: View {
     @State private var localDocuments: [URL] = []
     @State private var showLocalImporter = false
+    @State private var pendingLocalImportResult = false
 
     private func refreshLocalDocuments() {
         let fm = FileManager.default
@@ -166,6 +167,7 @@ private struct RoyalDashboardView: View {
     private var localDocumentsPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Arquivos importados").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            if localDocuments.isEmpty { Text("Nenhum arquivo importado.").font(.caption).foregroundStyle(.secondary) }
             ForEach(localDocuments, id: \.self) { url in
                 HStack {
                     Image(systemName: "doc")
@@ -187,11 +189,16 @@ private struct RoyalDashboardView: View {
             try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
             var saved = 0
             var failed = 0
+            var errors: [String] = []
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 do {
-                    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { failed += 1; continue }
+                    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                        failed += 1
+                        errors.append("\(url.lastPathComponent): não é um arquivo regular.")
+                        continue
+                    }
                     var target = folder.appendingPathComponent(url.lastPathComponent)
                     if fm.fileExists(atPath: target.path) {
                         target = folder.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
@@ -205,14 +212,18 @@ private struct RoyalDashboardView: View {
                     if let error = coordinationError { throw error }
                     if let error = copyError { throw error }
                     saved += 1
-                } catch { failed += 1 }
+                } catch {
+                    failed += 1
+                    errors.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
             }
-            localImportResult = "Arquivos salvos: \(saved). Falhas: \(failed). Armazenamento local: ImportacoesLocais."
+            localImportResult = "Arquivos salvos: \(saved). Falhas: \(failed)."
+            if !errors.isEmpty { localImportResult += "\n" + errors.joined(separator: "\n") }
         } catch {
             localImportResult = error.localizedDescription
         }
         refreshLocalDocuments()
-        showLocalImportResult = true
+        pendingLocalImportResult = true
     }
 
     @Environment(\.licenseExpiry) private var licenseExpiry
@@ -377,7 +388,7 @@ private struct RoyalDashboardView: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
-                    if !localDocuments.isEmpty { localDocumentsPanel }
+                    localDocumentsPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
 
@@ -388,8 +399,19 @@ private struct RoyalDashboardView: View {
             }
 
         }
-        .fileImporter(isPresented: $showLocalImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            saveLocalDocuments(result)
+        .sheet(isPresented: $showLocalImporter, onDismiss: {
+            refreshLocalDocuments()
+            if pendingLocalImportResult {
+                pendingLocalImportResult = false
+                showLocalImportResult = true
+            }
+        }) {
+            LocalDocumentCopyPicker { urls in
+                saveLocalDocuments(.success(urls))
+                showLocalImporter = false
+            } onCancel: {
+                showLocalImporter = false
+            }
         }
         .alert("Importar arquivos", isPresented: $showLocalImportResult) {
             Button("OK", role: .cancel) { }
@@ -2589,5 +2611,36 @@ private struct CatalogSkinIcon: View {
                 Image("HSCardIcon").resizable().scaledToFit()
             }
         }.accessibilityHidden(true)
+    }
+}
+
+
+// Native document picker returns temporary copies owned by this app.
+private struct LocalDocumentCopyPicker: UIViewControllerRepresentable {
+    let onPick: ([URL]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .item], asCopy: true)
+        picker.allowsMultipleSelection = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var parent: LocalDocumentCopyPicker
+        init(_ parent: LocalDocumentCopyPicker) { self.parent = parent }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            parent.onPick(urls)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            parent.onCancel()
+        }
     }
 }
