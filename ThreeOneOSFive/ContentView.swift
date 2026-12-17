@@ -153,7 +153,28 @@ struct ContentView: View {
 
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
+    @State private var localDocuments: [URL] = []
     @State private var showLocalImporter = false
+
+    private func refreshLocalDocuments() {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let folder = base.appendingPathComponent("ImportacoesLocais", isDirectory: true)
+        localDocuments = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])) ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private var localDocumentsPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Arquivos importados").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+            ForEach(localDocuments, id: \.self) { url in
+                HStack {
+                    Image(systemName: "doc")
+                    Text(url.lastPathComponent).lineLimit(2)
+                    Spacer()
+                }.font(.system(size: 13)).foregroundStyle(.white)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
     @State private var showLocalImportResult = false
     @State private var localImportResult = ""
 
@@ -175,7 +196,14 @@ private struct RoyalDashboardView: View {
                     if fm.fileExists(atPath: target.path) {
                         target = folder.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
                     }
-                    try fm.copyItem(at: url, to: target)
+                    var coordinationError: NSError?
+                    var copyError: Error?
+                    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
+                        do { try fm.copyItem(at: readableURL, to: target) }
+                        catch { copyError = error }
+                    }
+                    if let error = coordinationError { throw error }
+                    if let error = copyError { throw error }
                     saved += 1
                 } catch { failed += 1 }
             }
@@ -183,6 +211,7 @@ private struct RoyalDashboardView: View {
         } catch {
             localImportResult = error.localizedDescription
         }
+        refreshLocalDocuments()
         showLocalImportResult = true
     }
 
@@ -348,6 +377,7 @@ private struct RoyalDashboardView: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
+                    if !localDocuments.isEmpty { localDocumentsPanel }
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
 
@@ -371,7 +401,7 @@ private struct RoyalDashboardView: View {
             prepareBundledImports()
             await sincronizacaoAutomatica()
         }
-        .onAppear { prepareBundledImports() }
+        .onAppear { refreshLocalDocuments(); prepareBundledImports() }
         .onChange(of: recursos.revisao3105) { _ in prepareBundledImports() }
         .onChange(of: patchStore.isBusy) { busy in
             if !busy && aguardaCatalogo {
