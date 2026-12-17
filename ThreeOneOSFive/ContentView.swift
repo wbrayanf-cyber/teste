@@ -211,9 +211,17 @@ private struct RoyalDashboardView: View {
                         errors.append("\(url.lastPathComponent): não é um arquivo regular.")
                         continue
                     }
+                    guard url.pathExtension.lowercased() == "3105" else {
+                        throw NSError(domain: "LocalImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Formato não suportado. Selecione um pacote .3105."])
+                    }
                     var target = folder.appendingPathComponent(url.lastPathComponent)
                     if fm.fileExists(atPath: target.path) {
-                        target = folder.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                        let stem = url.deletingPathExtension().lastPathComponent
+                        var suffix = 2
+                        repeat {
+                            target = folder.appendingPathComponent("\(stem) (\(suffix)).3105")
+                            suffix += 1
+                        } while fm.fileExists(atPath: target.path)
                     }
                     var coordinationError: NSError?
                     var copyError: Error?
@@ -223,6 +231,13 @@ private struct RoyalDashboardView: View {
                     }
                     if let error = coordinationError { throw error }
                     if let error = copyError { throw error }
+                    do {
+                        let packageData = try PatchProjectLibrary.readPackage(at: target)
+                        _ = try PatchPackageCodec.inspect(packageData)
+                    } catch {
+                        try? fm.removeItem(at: target)
+                        throw NSError(domain: "LocalImport", code: 2, userInfo: [NSLocalizedDescriptionKey: "O arquivo .3105 está inválido ou corrompido: \(error.localizedDescription)"])
+                    }
                     saved += 1
                 } catch {
                     failed += 1
@@ -412,6 +427,10 @@ private struct RoyalDashboardView: View {
         }
         .sheet(isPresented: $showLocalImporter, onDismiss: {
             refreshLocalDocuments()
+            if !localDocuments.isEmpty {
+                patchStore.reload()
+                prepareBundledImports()
+            }
             if pendingLocalImportResult {
                 pendingLocalImportResult = false
                 showLocalImportResult = true
@@ -714,7 +733,7 @@ private struct RoyalDashboardView: View {
                 await recursos.atualizar(projeto: "3105", key: onlineKey, device: device, manual: false)
                 recursos.deveConferirServidor = false
                 prepareBundledImports()
-                proximaTentativa = Date().addingTimeInterval(recursos.erro.isEmpty ? 300 : 30)
+                proximaTentativa = Date().addingTimeInterval(30)
             }
             try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
@@ -723,9 +742,19 @@ private struct RoyalDashboardView: View {
     private func prepareBundledImports() {
         aguardaCatalogo = patchStore.isBusy
         if aguardaCatalogo { return }
-        let local: [URL] = Bundle.main.resourceURL.flatMap {
-            try? FileManager.default.contentsOfDirectory(at: $0.appendingPathComponent("BundledPatches"), includingPropertiesForKeys: nil)
+        let fm = FileManager.default
+        let bundled: [URL] = Bundle.main.resourceURL.flatMap {
+            try? fm.contentsOfDirectory(at: $0.appendingPathComponent("BundledPatches", isDirectory: true), includingPropertiesForKeys: nil)
         } ?? []
+        let importedFolder = (try? fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true))?
+            .appendingPathComponent("ImportacoesLocais", isDirectory: true)
+        let imported: [URL] = importedFolder.flatMap {
+            (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]))?
+                .filter { $0.pathExtension.lowercased() == "3105" && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+        } ?? []
+        // Local imports are part of the same validated package queue as bundled
+        // and online files, so they become visible in the app's category tabs.
+        let local = bundled + imported
         var ids = Set<UUID>()
         var files: [URL] = []
         var queue: [URL] = []
@@ -2201,7 +2230,7 @@ final class RecursosOnlineSync: ObservableObject {
     }
 
     func atualizar(projeto: String, key: String, device: String, manual: Bool) async {
-        guard !carregando, !key.isEmpty, !device.isEmpty, ["3105", "3106"].contains(projeto) else { return }
+        guard !carregando, !key.isEmpty, !device.isEmpty, projeto == "3105" else { return }
         refreshPhotos(app: projeto, key: key, device: device, manual: manual)
         carregando = true
         erro = ""
