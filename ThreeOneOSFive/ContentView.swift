@@ -1,6 +1,7 @@
 import CryptoKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
@@ -152,6 +153,39 @@ struct ContentView: View {
 
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
+    @State private var showLocalImporter = false
+    @State private var showLocalImportResult = false
+    @State private var localImportResult = ""
+
+    private func saveLocalDocuments(_ result: Result<[URL], Error>) {
+        do {
+            let urls = try result.get()
+            let fm = FileManager.default
+            let base = try fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let folder = base.appendingPathComponent("ImportacoesLocais", isDirectory: true)
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+            var saved = 0
+            var failed = 0
+            for url in urls {
+                let access = url.startAccessingSecurityScopedResource()
+                defer { if access { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { failed += 1; continue }
+                    var target = folder.appendingPathComponent(url.lastPathComponent)
+                    if fm.fileExists(atPath: target.path) {
+                        target = folder.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                    }
+                    try fm.copyItem(at: url, to: target)
+                    saved += 1
+                } catch { failed += 1 }
+            }
+            localImportResult = "Arquivos salvos: \(saved). Falhas: \(failed). Armazenamento local: ImportacoesLocais."
+        } catch {
+            localImportResult = error.localizedDescription
+        }
+        showLocalImportResult = true
+    }
+
     @Environment(\.licenseExpiry) private var licenseExpiry
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
@@ -305,6 +339,14 @@ private struct RoyalDashboardView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
                 VStack(spacing: 22) {
+                    Button { showLocalImporter = true } label: {
+                        Label("Importar arquivos", systemImage: "square.and.arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.white)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     statusPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -315,6 +357,14 @@ private struct RoyalDashboardView: View {
                 .padding(.bottom, 112)
             }
 
+        }
+        .fileImporter(isPresented: $showLocalImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            saveLocalDocuments(result)
+        }
+        .alert("Importar arquivos", isPresented: $showLocalImportResult) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(localImportResult)
         }
         .preferredColorScheme(.dark)
         .task {
