@@ -1,0 +1,1 @@
+IA sem senha na tela inicial. Publique apenas uma vez: abra PowerShell nesta pasta e execute wrangler.cmd deploy --name chat-ai. A API fica pública; limite aproximado de 5 solicitações por minuto por IP e por localização Cloudflare, não é um teto global de gastos. Configure alertas de consumo. Não é necessário excluir CHAT_TOKEN. Compile ambos os projetos e teste no iPhone.

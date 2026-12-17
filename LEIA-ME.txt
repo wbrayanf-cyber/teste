@@ -1,5 +1,0 @@
-Projeto independente iOS. No macOS, instale XcodeGen, execute xcodegen generate nesta pasta e abra TeusStandalone.xcodeproj. Configure assinatura no Xcode. APIs originais preservadas; sem importação de patches ou comando de injeção. Não compilado nem testado contra os servidores.
-
-Biblioteca independente: configure a URL HTTPS no ícone de engrenagem. O catálogo deve retornar {"files":[{"id":"1","name":"Exemplo.pdf","category":"Documentos","url":"https://seu-servidor.example/exemplo.pdf"}]}. Downloads devem usar o mesmo host. Categorias são derivadas do catálogo. Atualiza ao abrir e pelo botão Atualizar. Arquivos ficam exclusivamente no sandbox do app. Não foi configurada integração com o catálogo antigo nem testada a compilação iOS.
-
-CODEMAGIC: extraia este ZIP e envie seu conteúdo à raiz de um repositório Git. Conecte o repositório no Codemagic, selecione codemagic.yaml e execute ios-build. O workflow gera o projeto Xcode e um IPA sem assinatura. Para instalar em iPhone normalmente é necessário configurar assinatura e provisionamento Apple. O workflow não foi executado neste ambiente Linux.
