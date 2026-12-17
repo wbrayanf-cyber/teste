@@ -283,8 +283,7 @@ private struct RoyalDashboardView: View {
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
-        ("HS", "scope"), ("HOLOGRAMA", "gamecontroller.fill"),
-        ("APOSTADO", "bolt.fill"),
+        ("HOLOGRAMA", "gamecontroller.fill"),
         ("TEXTURA", "gearshape.fill")
     ]
 
@@ -352,6 +351,21 @@ private struct RoyalDashboardView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text("As informações de suporte não estão configuradas neste projeto.")
+        }
+        // Fundo aplicado também fora da área útil do dashboard: o TabView/
+        // container pai pode limitar o ZStack interno à safe area.
+        .background {
+            GeometryReader { proxy in
+                ZStack {
+                    Color.black
+                    TeusOrbitalSky()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .clipped()
+                }
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .ignoresSafeArea(.all)
+            }
+            .ignoresSafeArea(.all)
         }
     }
 
@@ -442,7 +456,7 @@ private struct RoyalDashboardView: View {
             ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(categories, id: \.0) { item in
-                    Button { selectedCategory = item.0; if item.0 == "FF NORMAL" || item.0 == "FF MAX" || item.0 == "HS" || item.0 == "HOLOGRAMA" || item.0 == "APOSTADO" || item.0 == "TEXTURA" { refreshAssetFiles() } } label: {
+                    Button { selectedCategory = item.0; if item.0 == "FF NORMAL" || item.0 == "FF MAX" || item.0 == "HOLOGRAMA" || item.0 == "TEXTURA" { refreshAssetFiles() } } label: {
                         HStack(spacing: 8) {
                             Image(systemName: item.1).font(.system(size: 13, weight: .bold))
                             Text(item.0).font(.system(size: 12, weight: .bold))
@@ -451,21 +465,19 @@ private struct RoyalDashboardView: View {
                         .foregroundStyle(selectedCategory == item.0 ? Color.white : Color.gray)
                         .padding(.horizontal, 6)
                         .frame(height: 46)
-                        .padding(.horizontal, item.0 == "APOSTADO" ? 8 : 10)
+                        .padding(.horizontal, 10)
                         .background(selectedCategory == item.0 ? Color(red: 1, green: 0, blue: 0) : Color(white: 0.06), in: Capsule())
                     }.buttonStyle(.plain)
                 }
             }
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "APOSTADO" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" {
                 HStack(alignment: .center, spacing: 12) {
                     Capsule()
                         .fill(red)
                         .frame(width: 4, height: 46)
                         .accessibilityHidden(true)
-                    Text(selectedCategory == "APOSTADO"
-                         ? "Após a partida ser iniciada ative o patch, assim que a partida entrar desative."
-                         : "Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
+                    Text("Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -476,7 +488,7 @@ private struct RoyalDashboardView: View {
                 .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HS" || selectedCategory == "HOLOGRAMA" || selectedCategory == "APOSTADO" || selectedCategory == "TEXTURA" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 if listedFiles.isEmpty {
                     Text("Nenhum arquivo .3105 disponível para \(selectedCategory).")
                         .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
