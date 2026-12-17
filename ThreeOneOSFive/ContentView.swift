@@ -531,13 +531,13 @@ private struct RoyalDashboardView: View {
                 }
             }
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
                     Capsule()
                         .fill(red)
                         .frame(width: 4, height: 46)
                         .accessibilityHidden(true)
-                    Text("Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
+                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar, baixe as skins dos personagens escolhidos." : "Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -681,11 +681,6 @@ private struct RoyalDashboardView: View {
                     continue
                 }
                 queue.append(url)
-            } else if let existing, recursos.pacotes3105.contains(url), !recursos.gerenciado(existing),
-                      DevicePatchService.latestReceipt(projectID: existing.id) == nil,
-                      !existing.isAuthorCopy {
-                // Claim matching existing library copies as server-managed so deletions sync later.
-                queue.append(url)
             } else if existing == nil {
                 queue.append(url)
             }
@@ -718,10 +713,6 @@ private struct RoyalDashboardView: View {
             if let item = patchStore.items.first(where: { $0.id == summary.packageID }) {
                 let previous = try? PatchProjectLibrary.readPackage(at: item.packageURL)
                 if previous == data {
-                    if online && !recursos.gerenciado(item) && !item.isAuthorCopy {
-                        bundledImportInProgress = patchStore.importPackage(data: data, origin: recursos.origem(data))
-                        return
-                    }
                     continue
                 }
                 guard online, recursos.gerenciado(item),
@@ -2050,7 +2041,21 @@ final class RecursosOnlineSync: ObservableObject {
         let state = try JSONDecoder().decode(EstadoVazio.self, from: data)
         return state.app == app && state.vazio
     }
-    private struct Item: Decodable { let nome: String }
+    private struct Item: Decodable {
+        let nome: String
+        let sha256: String?
+    }
+    private struct Versao: Decodable {
+        let versao: String
+        let quantidade: Int?
+        enum CodingKeys: String, CodingKey { case versao, quantidade }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            if let v = try? c.decode(String.self, forKey: .versao) { versao = v }
+            else { versao = String(try c.decode(Int64.self, forKey: .versao)) }
+            quantidade = try c.decodeIfPresent(Int.self, forKey: .quantidade)
+        }
+    }
 
     struct SkinPhoto: Codable {
         let nome: String
@@ -2134,7 +2139,7 @@ final class RecursosOnlineSync: ObservableObject {
 
     func atualizar(projeto: String, key: String, device: String, manual: Bool) async {
         guard !carregando, !key.isEmpty, !device.isEmpty, ["3105", "3106"].contains(projeto) else { return }
-        if manual || !deveConferirServidor { refreshPhotos(app: projeto, key: key, device: device, manual: manual) }
+        refreshPhotos(app: projeto, key: key, device: device, manual: manual)
         carregando = true
         erro = ""
         defer { carregando = false }
@@ -2143,6 +2148,7 @@ final class RecursosOnlineSync: ObservableObject {
             let pasta = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("RecursosOnline", isDirectory: true).appendingPathComponent(projeto, isDirectory: true)
             try fm.createDirectory(at: pasta, withIntermediateDirectories: true)
             let indiceLocal = pasta.deletingLastPathComponent().appendingPathComponent(projeto + "-catalogo-v1.json")
+            let versaoLocal = pasta.deletingLastPathComponent().appendingPathComponent(projeto + "-versao-v1.txt")
             if !manual, fm.fileExists(atPath: indiceLocal.path),
                !deveConferirServidor {
                 let salvos = try JSONDecoder().decode([String].self, from: Data(contentsOf: indiceLocal))
@@ -2174,6 +2180,21 @@ final class RecursosOnlineSync: ObservableObject {
                 }
                 guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
                 return data
+            }
+            let remota = try? JSONDecoder().decode(Versao.self, from: try await obter("versao"))
+            try Task.checkCancellation()
+            if !manual, let remota, !remota.versao.isEmpty,
+               (try? String(contentsOf: versaoLocal, encoding: .utf8)) == remota.versao,
+               let bytes = try? Data(contentsOf: indiceLocal),
+               let salvos = try? JSONDecoder().decode([String].self, from: bytes),
+               remota.quantidade == nil || remota.quantidade == salvos.count,
+               salvos.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") && !$0.contains("\\") && !$0.contains("\0") && fm.fileExists(atPath: pasta.appendingPathComponent($0).path) }) {
+                nomes = salvos
+                if projeto == "3105" {
+                    catalogoCompleto = true
+                    pacotes3105 = salvos.map { pasta.appendingPathComponent($0) }.filter { $0.pathExtension.lowercased() == "3105" }
+                }
+                return
             }
             let items = try JSONDecoder().decode([Item].self, from: try await obter("catalogo"))
             guard Set(items.map { $0.nome.lowercased() }).count == items.count,
@@ -2207,10 +2228,17 @@ final class RecursosOnlineSync: ObservableObject {
                 fila.append(nome)
             }
 
+            let hashes = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.sha256.map { (item.nome, $0) } })
             let baixar: @Sendable (String) async -> Bool = { nome in
                 do {
                     try Task.checkCancellation()
-                    let data = try await obter(nome)
+                    let data: Data
+                    if let hash = hashes[nome], let local = try? Data(contentsOf: pasta.appendingPathComponent(nome)),
+                       SHA256.hash(data: local).map({ String(format: "%02x", $0) }).joined() == hash.lowercased() {
+                        data = local
+                    } else {
+                        data = try await obter(nome)
+                    }
                     try Task.checkCancellation()
                     let destino = temporaria.appendingPathComponent(nome)
                     if projeto == "3105" && destino.pathExtension.lowercased() == "3105" {
@@ -2281,6 +2309,11 @@ final class RecursosOnlineSync: ObservableObject {
                 throw error
             }
             try? fm.removeItem(at: anterior)
+            if let remota, !remota.versao.isEmpty {
+                try? remota.versao.write(to: versaoLocal, atomically: true, encoding: .utf8)
+            } else {
+                try? fm.removeItem(at: versaoLocal)
+            }
             nomes = baixados.sorted()
             if projeto == "3105" {
                 catalogoCompleto = true
