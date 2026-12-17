@@ -712,12 +712,13 @@ private struct RoyalDashboardView: View {
     @MainActor
     private func sincronizacaoAutomatica() async {
         let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
-        var proximaTentativa = Date.distantPast
+        // File catalog is fetched once at startup and afterwards only when
+        // the server sends catalog_changed (or the user taps Atualizar).
+        // Reconnection uses backoff and never triggers periodic HTTP polling.
         var proximaConexao = Date.distantPast
         var socket: URLSessionWebSocketTask?
         var receiver: Task<Void, Never>?
         var pendente = true
-        var conectado = false
         var falhou = false
         var atraso: TimeInterval = 2
         defer { receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil) }
@@ -726,14 +727,14 @@ private struct RoyalDashboardView: View {
             guard UIApplication.shared.applicationState == .active, !chave.isEmpty,
                   let device = UIDevice.current.identifierForVendor?.uuidString else {
                 receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
-                receiver = nil; socket = nil; conectado = false; falhou = false
+                receiver = nil; socket = nil; falhou = false
                 pendente = true; proximaConexao = .distantPast
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 continue
             }
             if falhou {
                 receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
-                receiver = nil; socket = nil; conectado = false; falhou = false
+                receiver = nil; socket = nil; falhou = false
                 proximaConexao = Date().addingTimeInterval(atraso)
                 atraso = min(atraso * 2, 60)
             }
@@ -749,7 +750,7 @@ private struct RoyalDashboardView: View {
                             }
                         }
                         guard !Task.isCancelled else { return }
-                        conectado = true; atraso = 2; pendente = true
+                        atraso = 2; pendente = true
                         while !Task.isCancelled {
                             let message = try await ws.receive()
                             guard !Task.isCancelled else { return }
@@ -770,14 +771,13 @@ private struct RoyalDashboardView: View {
                     }
                 }
             }
-            if (pendente || Date() >= proximaTentativa), !recursos.carregando,
+            if pendente, !recursos.carregando,
                !patchStore.isBusy, bundledImportQueue.isEmpty {
                 pendente = false
                 recursos.deveConferirServidor = true
                 await recursos.atualizar(projeto: "3105", key: chave, device: device, manual: false)
                 recursos.deveConferirServidor = false
                 prepareBundledImports()
-                proximaTentativa = Date().addingTimeInterval(recursos.erro.isEmpty ? (conectado ? 300 : 30) : 30)
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
