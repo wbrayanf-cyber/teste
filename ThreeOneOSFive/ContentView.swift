@@ -717,25 +717,77 @@ private struct RoyalDashboardView: View {
     // Load the HS VIPS files shipped inside the app into the patch library.
     // They are imported only when not already present; activation remains a
     // separate user action and only reports success after a real apply.
+    @MainActor
     private func sincronizacaoAutomatica() async {
-        // Sincroniza assim que a tela principal estiver ativa e a chave estiver disponível.
-        // Em caso de falha, tenta novamente após 30 segundos, sem fazer requisições contínuas.
+        let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
         var proximaTentativa = Date.distantPast
+        var proximaConexao = Date.distantPast
+        var socket: URLSessionWebSocketTask?
+        var receiver: Task<Void, Never>?
+        var pendente = true
+        var conectado = false
+        var falhou = false
+        var atraso: TimeInterval = 2
+        defer { receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil) }
         while !Task.isCancelled {
-            if UIApplication.shared.applicationState == .active,
-               Date() >= proximaTentativa,
-               !recursos.carregando,
-               !patchStore.isBusy,
-               bundledImportQueue.isEmpty,
-               let device = UIDevice.current.identifierForVendor?.uuidString,
-               !onlineKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let chave = onlineKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard UIApplication.shared.applicationState == .active, !chave.isEmpty,
+                  let device = UIDevice.current.identifierForVendor?.uuidString else {
+                receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
+                receiver = nil; socket = nil; conectado = false; falhou = false
+                pendente = true; proximaConexao = .distantPast
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                continue
+            }
+            if falhou {
+                receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
+                receiver = nil; socket = nil; conectado = false; falhou = false
+                proximaConexao = Date().addingTimeInterval(atraso)
+                atraso = min(atraso * 2, 60)
+            }
+            if socket == nil, Date() >= proximaConexao {
+                let ws = URLSession.shared.webSocketTask(with: endpoint)
+                socket = ws; ws.resume()
+                receiver = Task { @MainActor in
+                    do {
+                        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                            ws.sendPing { error in
+                                if let error = error { continuation.resume(throwing: error) }
+                                else { continuation.resume() }
+                            }
+                        }
+                        guard !Task.isCancelled else { return }
+                        conectado = true; atraso = 2; pendente = true
+                        while !Task.isCancelled {
+                            let message = try await ws.receive()
+                            guard !Task.isCancelled else { return }
+                            let data: Data
+                            switch message {
+                            case .string(let value): data = Data(value.utf8)
+                            case .data(let value): data = value
+                            @unknown default: continue
+                            }
+                            if let event = try? JSONDecoder().decode([String: String].self, from: data), event["type"] == "catalog_changed" {
+                                pendente = true
+                            } else if let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], event["type"] as? String == "catalog_changed" {
+                                pendente = true
+                            }
+                        }
+                    } catch {
+                        if !Task.isCancelled { falhou = true }
+                    }
+                }
+            }
+            if (pendente || Date() >= proximaTentativa), !recursos.carregando,
+               !patchStore.isBusy, bundledImportQueue.isEmpty {
+                pendente = false
                 recursos.deveConferirServidor = true
-                await recursos.atualizar(projeto: "3105", key: onlineKey, device: device, manual: false)
+                await recursos.atualizar(projeto: "3105", key: chave, device: device, manual: false)
                 recursos.deveConferirServidor = false
                 prepareBundledImports()
-                proximaTentativa = Date().addingTimeInterval(30)
+                proximaTentativa = Date().addingTimeInterval(recursos.erro.isEmpty ? (conectado ? 300 : 30) : 30)
             }
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
     }
 
