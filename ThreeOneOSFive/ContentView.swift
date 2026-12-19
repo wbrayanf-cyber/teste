@@ -385,7 +385,6 @@ private struct RoyalDashboardView: View {
     @State private var showActivationMessage = false
     @State private var showSupport = false
     private let red = Color(red: 1, green: 0, blue: 0)
-    private let panel = Color.black.opacity(0.60)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
@@ -527,52 +526,96 @@ private struct RoyalDashboardView: View {
     }
 
     private var statusPanel: some View {
-        VStack(spacing: 18) {
-            HStack {
-                Text("STATUS DO DISPOSITIVO").font(.system(size: 17, weight: .bold, design: .rounded)).tracking(2)
+        let supportColor: Color = dispositivoSuportado ? .green : red
+        return VStack(spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "iphone.gen3")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(red)
+                    .accessibilityHidden(true)
+                Text("Meu dispositivo")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Spacer()
-                Circle().fill(red).frame(width: 9, height: 9)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                Spacer(minLength: 4)
+                Button { showSupport = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: dispositivoSuportado ? "checkmark.circle" : "xmark.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text(dispositivoSuportado ? "Suportado" : "Não suportado")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(supportColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(supportColor.opacity(0.12), in: Capsule())
+                    .overlay { Capsule().strokeBorder(supportColor.opacity(0.36), lineWidth: 0.8) }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(dispositivoSuportado ? "Dispositivo suportado" : "Dispositivo não suportado")
             }
-            statusRow("iphone.gen3", "Device", iphoneModelName, red)
-            Button { showSupport = true } label: {
-                statusRow("checkmark.seal.fill", "Suporte", dispositivoSuportado ? "SUPORTADO" : "NÃO SUPORTADO", dispositivoSuportado ? .green : .red)
-            }.buttonStyle(.plain)
-            statusRow("lock.shield.fill", "Version", "iOS \(UIDevice.current.systemVersion)", .green)
-            if licenseIsLifetime {
-                statusRow("clock.fill", "Validade", "Vitalícia", .green)
-            } else if let deadline = licenseExpiry {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                    let days = seconds / 86400
-                    let hours = (seconds % 86400) / 3600
-                    let minutes = (seconds % 3600) / 60
-                    let remainder = seconds % 60
-                    let validityColor: Color = seconds <= 86400 ? red : .green
-                    statusRow("clock.fill", "Validade", String(format: "%dd %02dh %02dm %02ds", days, hours, minutes, remainder), validityColor)
+            Rectangle()
+                .fill(Color.white.opacity(0.13))
+                .frame(height: 1)
+                .accessibilityHidden(true)
+
+            HStack(alignment: .top, spacing: 8) {
+                deviceMetric("Aparelho", iphoneModelName)
+                deviceMetricSeparator
+                deviceMetric("Versão iOS", UIDevice.current.systemVersion)
+                deviceMetricSeparator
+                if licenseIsLifetime {
+                    deviceMetric("Validade", "Vitalícia", tint: .green)
+                } else if let deadline = licenseExpiry {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
+                        let days = seconds / 86400
+                        let hours = (seconds % 86400) / 3600
+                        let minutes = (seconds % 3600) / 60
+                        let remainder = seconds % 60
+                        let validityColor: Color = seconds <= 86400 ? red : .green
+                        deviceMetric("Validade", String(format: "%dd %02dh\n%02dm %02ds", days, hours, minutes, remainder), tint: validityColor)
+                    }
+                } else {
+                    deviceMetric("Validade", "—")
                 }
             }
-
-
         }
-        .padding(20)
-        .background(panel, in: RoundedRectangle(cornerRadius: 28))
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(outline, lineWidth: 1.2))
+        .padding(16)
+        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(outline, lineWidth: 1.2))
     }
 
-    private func statusRow(_ symbol: String, _ label: String, _ value: String, _ tint: Color) -> some View {
-        HStack(spacing: 15) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .bold))
+    private var deviceMetricSeparator: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.13))
+            .frame(width: 1, height: 43)
+            .accessibilityHidden(true)
+    }
+
+    private func deviceMetric(_ label: String, _ value: String, tint: Color = .white) -> some View {
+        VStack(spacing: 5) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(Color(white: 0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(tint)
-                .frame(width: 53, height: 53)
-                .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 15))
-                .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline))
-            Text(label).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Color(white: 0.72))
-            Spacer(minLength: 4)
-            Text(value).font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(label == "Suporte" || label == "Validade" ? tint : .white).lineLimit(1).minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.72)
+                .frame(minHeight: 33, alignment: .top)
         }
+        .frame(maxWidth: .infinity, alignment: .top)
+        .accessibilityElement(children: .combine)
     }
 
     private var categoryPanel: some View {
@@ -656,7 +699,7 @@ private struct RoyalDashboardView: View {
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
-                                .background(Color.clear, in: RoundedRectangle(cornerRadius: 20))
+                                .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                                 .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
                                     TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
