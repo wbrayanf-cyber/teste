@@ -254,6 +254,7 @@ private struct RoyalDashboardView: View {
     }
 
     @Environment(\.licenseExpiry) private var licenseExpiry
+    @Environment(\.licenseIsLifetime) private var licenseIsLifetime
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
@@ -552,7 +553,9 @@ private struct RoyalDashboardView: View {
                 statusRow("checkmark.seal.fill", "Suporte", dispositivoSuportado ? "SUPORTADO" : "NÃO SUPORTADO", dispositivoSuportado ? .green : .red)
             }.buttonStyle(.plain)
             statusRow("lock.shield.fill", "Version", "iOS \(UIDevice.current.systemVersion)", .green)
-            if let deadline = licenseExpiry {
+            if licenseIsLifetime {
+                statusRow("clock.fill", "Validade", "Vitalícia", red)
+            } else if let deadline = licenseExpiry {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
                     let days = seconds / 86400

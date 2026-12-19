@@ -12,6 +12,17 @@ extension EnvironmentValues {
     }
 }
 
+private struct LicenseLifetimeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var licenseIsLifetime: Bool {
+        get { self[LicenseLifetimeKey.self] }
+        set { self[LicenseLifetimeKey.self] = newValue }
+    }
+}
+
 private struct LicenseActiveUsersKey: EnvironmentKey {
     static let defaultValue = "--"
 }
@@ -28,10 +39,13 @@ extension EnvironmentValues {
 struct LicenseGateCloudflare<Content: View>: View {
     @AppStorage("license.savedKey") private var savedKey = ""
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     @State private var key = ""
     @State private var authorized = false
     @State private var expiryDate: Date?
+    @State private var availableUpdate: AppUpdate?
+    @State private var dismissedUpdateBuild: Int?
     @State private var busy = false
     @State private var message = ""
     @State private var motivoLogin = ""
@@ -61,8 +75,51 @@ struct LicenseGateCloudflare<Content: View>: View {
     private struct ValidationResponse: Decodable {
         let valido: Bool?
         let expires: Double?
+        let lifetime: Bool?
         let erro: String?
         let motivo: String?
+    }
+
+    private struct AppUpdate: Decodable {
+        let version: String
+        let build: Int
+        let downloadURL: String
+        let notes: String
+        let required: Bool
+
+        var url: URL? {
+            guard let link = URL(string: downloadURL),
+                  link.scheme?.lowercased() == "https",
+                  let host = link.host, !host.isEmpty,
+                  link.user == nil, link.password == nil else { return nil }
+            return link
+        }
+    }
+
+    private struct UpdateEnvelope: Decodable {
+        let appUpdate: AppUpdate?
+    }
+
+    private var installedBuild: Int? {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+              let build = Int(raw), build > 0 else { return nil }
+        return build
+    }
+
+    private var installedVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    }
+
+    private func checkUpdate(_ data: Data) {
+        guard let installedBuild = installedBuild,
+              let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data),
+              let update = envelope.appUpdate,
+              update.build > installedBuild,
+              update.url != nil else {
+            availableUpdate = nil
+            return
+        }
+        availableUpdate = update
     }
 
     private struct StatsResponse: Decodable {
@@ -73,10 +130,22 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     var body: some View {
         Group {
-            if authorized {
-                content()
-                    .environment(\.licenseExpiry, expiryDate)
-                    .environment(\.licenseActiveUsers, activeUsersText)
+            if authorized, let update = availableUpdate, update.required {
+                // Uma versão obrigatória impede o acesso à área licenciada,
+                // sem desativar a revalidação da licença.
+                updateNotice(update)
+            } else if authorized {
+                ZStack {
+                    content()
+                        .environment(\.licenseExpiry, expiryDate)
+                        .environment(\.licenseIsLifetime, expiryDate == nil)
+                        .environment(\.licenseActiveUsers, activeUsersText)
+                        .allowsHitTesting(availableUpdate == nil || dismissedUpdateBuild == availableUpdate?.build)
+                        .accessibilityHidden(availableUpdate != nil && dismissedUpdateBuild != availableUpdate?.build)
+                    if let update = availableUpdate, dismissedUpdateBuild != update.build {
+                        updateNotice(update)
+                    }
+                }
             } else {
                 loginScreen
             }
@@ -163,6 +232,70 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func updateNotice(_ update: AppUpdate) -> some View {
+        ZStack {
+            Color.black.opacity(update.required ? 1 : 0.88).ignoresSafeArea()
+            GeometryReader { geometry in
+              ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 48, weight: .semibold))
+                        .foregroundStyle(.red)
+                        .accessibilityHidden(true)
+                    Text("Atualização disponível")
+                        .font(.system(size: 23, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                    Text(update.required
+                         ? "Atualize o External iOS para continuar."
+                         : "Uma nova versão do External iOS está disponível.")
+                        .font(.subheadline)
+                        .foregroundStyle(Color(white: 0.80))
+                        .multilineTextAlignment(.center)
+                    VStack(spacing: 5) {
+                        Text("Versão atual: \(installedVersion) (\(installedBuild ?? 0))")
+                            .foregroundStyle(Color(white: 0.65))
+                        Text("Nova versão: \(update.version) (\(update.build))")
+                            .foregroundStyle(.white)
+                    }
+                    .font(.footnote.weight(.semibold))
+                    if !update.notes.isEmpty {
+                        Divider().overlay(Color(white: 0.22))
+                        Text(update.notes)
+                            .font(.subheadline)
+                            .foregroundStyle(Color(white: 0.85))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button {
+                        if let url = update.url { openURL(url) }
+                    } label: {
+                        Text("Atualizar agora")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Color.red, in: RoundedRectangle(cornerRadius: 11))
+                    }
+                    .buttonStyle(.plain)
+                    if !update.required {
+                        Button("Mais tarde") { dismissedUpdateBuild = update.build }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(white: 0.72))
+                            .padding(.top, 2)
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: 370)
+                .background(Color(white: 0.045), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(white: 0.18), lineWidth: 1))
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+              }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 
     private var loginScreen: some View {
@@ -342,27 +475,37 @@ struct LicenseGateCloudflare<Content: View>: View {
                 return
             }
 
-            guard let expiresMilliseconds = result.expires,
-                  expiresMilliseconds.isFinite,
-                  expiresMilliseconds > 0 else {
-                authorized = false
-                expiryDate = nil
-                savedKey = ""
-                message = "O servidor não retornou uma validade válida."
-                return
+            let deadline: Date?
+            if result.lifetime == true {
+                // O servidor usa expires: null para chaves vitalícias.
+                // O acesso continua sujeito à revalidação periódica.
+                deadline = nil
+            } else {
+                guard let expiresMilliseconds = result.expires,
+                      expiresMilliseconds.isFinite,
+                      expiresMilliseconds > 0 else {
+                    authorized = false
+                    expiryDate = nil
+                    savedKey = ""
+                    message = "O servidor não retornou uma validade válida."
+                    return
+                }
+
+                let expiration = Date(timeIntervalSince1970: expiresMilliseconds / 1000)
+                guard expiration > Date() else {
+                    authorized = false
+                    expiryDate = nil
+                    savedKey = ""
+                    motivoLogin = "expired"
+                    message = "Chave expirada"
+                    return
+                }
+                deadline = expiration
             }
 
-            let deadline = Date(timeIntervalSince1970: expiresMilliseconds / 1000)
-            guard deadline > Date() else {
-                authorized = false
-                expiryDate = nil
-                savedKey = ""
-                motivoLogin = "expired"
-                message = "Chave expirada"
-                return
-            }
-
-            let primeiraValidacao = !authorized
+            let acessoAnterior = authorized && availableUpdate?.required != true
+            checkUpdate(data)
+            let primeiraValidacao = !acessoAnterior && availableUpdate?.required != true
             expiryDate = deadline
             savedKey = value
             key = value
