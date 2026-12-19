@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+extension Notification.Name {
+    static let sync3105CatalogChanged = Notification.Name("3105.catalog.changed")
+}
+
 struct LicenseExpiryKey: EnvironmentKey {
     static let defaultValue: Date? = nil
 }
@@ -205,6 +209,12 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
             }
         }
+        // Uma única conexão para arquivos e avisos de nova versão.
+        // Continua ativa mesmo se o dashboard for substituído pelo aviso.
+        .task(id: authorized && scenePhase == .active) {
+            guard authorized, scenePhase == .active else { return }
+            await monitorSyncEvents()
+        }
         .task(id: expiryDate) {
             guard let deadline = expiryDate else { return }
             while !Task.isCancelled {
@@ -234,6 +244,67 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
     }
 
+
+    @MainActor
+    private func monitorSyncEvents() async {
+        let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
+        var delay: UInt64 = 2
+        var connectedOnce = false
+
+        while authorized && scenePhase == .active && !Task.isCancelled {
+            let socket = URLSession.shared.webSocketTask(with: endpoint)
+            socket.resume()
+            do {
+                try await withTaskCancellationHandler(operation: {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                        socket.sendPing { error in
+                            if let error = error { continuation.resume(throwing: error) }
+                            else { continuation.resume() }
+                        }
+                    }
+                    guard !Task.isCancelled else { return }
+                    delay = 2
+                    if connectedOnce {
+                        // Após uma perda de conexão, confira alterações perdidas uma vez.
+                        NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
+                        await refreshStats()
+                    }
+                    connectedOnce = true
+
+                    while !Task.isCancelled {
+                        let message = try await socket.receive()
+                        guard !Task.isCancelled else { return }
+                        let data: Data
+                        switch message {
+                        case .string(let value): data = Data(value.utf8)
+                        case .data(let value): data = value
+                        @unknown default: continue
+                        }
+                        guard let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                              let type = event["type"] as? String else { continue }
+                        switch type {
+                        case "catalog_changed":
+                            NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
+                        case "app_update_changed":
+                            // Nenhum link ou credencial passa pelo WebSocket.
+                            // Busque a publicação autenticada apenas quando houver evento.
+                            await refreshStats()
+                        default: break
+                        }
+                    }
+                }, onCancel: {
+                    socket.cancel(with: .goingAway, reason: nil)
+                })
+            } catch {
+                if !Task.isCancelled { log("WebSocket 3105: reconectando") }
+            }
+            socket.cancel(with: .goingAway, reason: nil)
+            guard !Task.isCancelled, authorized, scenePhase == .active else { return }
+            do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) }
+            catch { return }
+            delay = min(delay * 2, 60)
+        }
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceOrbitalMotion
     @Environment(\.scenePhase) private var orbitalPhase

@@ -156,6 +156,7 @@ private struct RoyalDashboardView: View {
     @State private var localDocuments: [URL] = []
     @State private var showLocalImporter = false
     @State private var pendingLocalImportResult = false
+    @State private var catalogRefreshPending = true
 
     private func refreshLocalDocuments() {
         let fm = FileManager.default
@@ -446,6 +447,12 @@ private struct RoyalDashboardView: View {
             prepareBundledImports()
             await sincronizacaoAutomatica()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sync3105CatalogChanged)) { _ in
+            catalogRefreshPending = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            catalogRefreshPending = true
+        }
         .onAppear { refreshLocalDocuments(); prepareBundledImports() }
         .onChange(of: recursos.revisao3105) { _ in prepareBundledImports() }
         .onChange(of: patchStore.isBusy) { busy in
@@ -715,75 +722,22 @@ private struct RoyalDashboardView: View {
     // separate user action and only reports success after a real apply.
     @MainActor
     private func sincronizacaoAutomatica() async {
-        let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
-        // File catalog is fetched once at startup and afterwards only when
-        // the server sends catalog_changed (or the user taps Atualizar).
-        // Reconnection uses backoff and never triggers periodic HTTP polling.
-        var proximaConexao = Date.distantPast
-        var socket: URLSessionWebSocketTask?
-        var receiver: Task<Void, Never>?
-        var pendente = true
-        var falhou = false
-        var atraso: TimeInterval = 2
-        defer { receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil) }
+        // O WebSocket é gerenciado pelo gate de licença.
+        // Este loop apenas processa eventos pendentes, sem polling HTTP.
         while !Task.isCancelled {
             let chave = onlineKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard UIApplication.shared.applicationState == .active, !chave.isEmpty,
-                  let device = UIDevice.current.identifierForVendor?.uuidString else {
-                receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
-                receiver = nil; socket = nil; falhou = false
-                pendente = true; proximaConexao = .distantPast
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                continue
-            }
-            if falhou {
-                receiver?.cancel(); socket?.cancel(with: .goingAway, reason: nil)
-                receiver = nil; socket = nil; falhou = false
-                proximaConexao = Date().addingTimeInterval(atraso)
-                atraso = min(atraso * 2, 60)
-            }
-            if socket == nil, Date() >= proximaConexao {
-                let ws = URLSession.shared.webSocketTask(with: endpoint)
-                socket = ws; ws.resume()
-                receiver = Task { @MainActor in
-                    do {
-                        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                            ws.sendPing { error in
-                                if let error = error { continuation.resume(throwing: error) }
-                                else { continuation.resume() }
-                            }
-                        }
-                        guard !Task.isCancelled else { return }
-                        atraso = 2; pendente = true
-                        while !Task.isCancelled {
-                            let message = try await ws.receive()
-                            guard !Task.isCancelled else { return }
-                            let data: Data
-                            switch message {
-                            case .string(let value): data = Data(value.utf8)
-                            case .data(let value): data = value
-                            @unknown default: continue
-                            }
-                            if let event = try? JSONDecoder().decode([String: String].self, from: data), event["type"] == "catalog_changed" {
-                                pendente = true
-                            } else if let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], event["type"] as? String == "catalog_changed" {
-                                pendente = true
-                            }
-                        }
-                    } catch {
-                        if !Task.isCancelled { falhou = true }
-                    }
-                }
-            }
-            if pendente, !recursos.carregando,
+            if UIApplication.shared.applicationState == .active, !chave.isEmpty,
+               let device = UIDevice.current.identifierForVendor?.uuidString,
+               catalogRefreshPending, !recursos.carregando,
                !patchStore.isBusy, bundledImportQueue.isEmpty {
-                pendente = false
+                catalogRefreshPending = false
                 recursos.deveConferirServidor = true
                 await recursos.atualizar(projeto: "3105", key: chave, device: device, manual: false)
                 recursos.deveConferirServidor = false
-                prepareBundledImports()
+                if !Task.isCancelled { prepareBundledImports() }
             }
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            do { try await Task.sleep(nanoseconds: 1_000_000_000) }
+            catch { return }
         }
     }
 
