@@ -46,6 +46,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var expiryDate: Date?
     @State private var availableUpdate: AppUpdate?
     @State private var dismissedUpdateVersion: String?
+    @State private var lastUpdateDiagnostic = ""
     @State private var busy = false
     @State private var message = ""
     @State private var motivoLogin = ""
@@ -121,17 +122,44 @@ struct LicenseGateCloudflare<Content: View>: View {
         versionComponents(version)?.map { String($0) }.joined(separator: ".") ?? version
     }
 
+    private func reportUpdate(_ text: String) {
+        guard lastUpdateDiagnostic != text else { return }
+        lastUpdateDiagnostic = text
+        log("Atualização IPA: \(text)")
+    }
+
     private func checkUpdate(_ data: Data) {
-        guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data),
-              let update = envelope.appUpdate,
-              update.url != nil,
-              let current = versionComponents(installedVersion),
-              let published = versionComponents(update.version),
-              current.lexicographicallyPrecedes(published) else {
-            availableUpdate = nil
+        // Uma resposta antiga que não inclui appUpdate não pode descartar
+        // uma publicação válida recebida pela outra consulta.
+        guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              raw.keys.contains("appUpdate") else {
+            reportUpdate("API sem metadados de atualização")
             return
         }
-        availableUpdate = update
+        guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data) else {
+            availableUpdate = nil
+            reportUpdate("Metadados de publicação inválidos")
+            return
+        }
+        guard let update = envelope.appUpdate else {
+            availableUpdate = nil
+            reportUpdate("Nenhuma versão publicada")
+            return
+        }
+        guard update.url != nil,
+              let current = versionComponents(installedVersion),
+              let published = versionComponents(update.version) else {
+            availableUpdate = nil
+            reportUpdate("Versão ou link inválido")
+            return
+        }
+        if current.lexicographicallyPrecedes(published) {
+            availableUpdate = update
+            reportUpdate("Disponível: instalada \(installedVersion); publicada \(update.version)")
+        } else {
+            availableUpdate = nil
+            reportUpdate("Atualizada: instalada \(installedVersion); publicada \(update.version)")
+        }
     }
 
     private struct StatsResponse: Decodable {
@@ -406,10 +434,20 @@ struct LicenseGateCloudflare<Content: View>: View {
     @MainActor
     private func refreshStats() async {
         do {
-            let (data, response) = try await URLSession.shared.data(from: statsEndpoint)
+            var request = URLRequest(url: statsEndpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            request.httpMethod = "GET"
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            if !savedKey.isEmpty, let device = UIDevice.current.identifierForVendor?.uuidString {
+                request.setValue(Data(savedKey.utf8).base64EncodedString(), forHTTPHeaderField: "x-license-key-b64")
+                request.setValue(device, forHTTPHeaderField: "x-device-id")
+            }
+            let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 activeUsersText = "--"
                 return
+            }
+            if !savedKey.isEmpty {
+                checkUpdate(data)
             }
             if let stats = try? JSONDecoder().decode(StatsResponse.self, from: data) {
                 if let value = stats.activeUsers ?? stats.active_users ?? stats.totalActive {
