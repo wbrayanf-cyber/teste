@@ -412,8 +412,12 @@ final class PatchProjectStore: ObservableObject {
         unlockErrorKey = nil
     }
 
-    private func finishOperation(successMessageKey: String) {
-        reload()
+    private func finishOperation(successMessageKey: String) async {
+        // Reading and decoding the library must not block SwiftUI.
+        let loadedItems = await Task.detached(priority: .utility) {
+            PatchProjectLibrary.load()
+        }.value
+        items = loadedItems
         isBusy = false
         if successMessageKey != "patch.imported_message" {
             alert = PatchStoreAlert(titleKey: "common.done", messageKey: successMessageKey)
