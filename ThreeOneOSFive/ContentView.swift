@@ -630,7 +630,7 @@ private struct RoyalDashboardView: View {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
                                         .padding(2)
                                         .frame(width: selectedCategory == "TEXTURA" ? 64 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
-                                        .background(Color.black, in: RoundedRectangle(cornerRadius: 12))
+                                        .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(title.isEmpty ? (file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name) : title)
@@ -656,7 +656,8 @@ private struct RoyalDashboardView: View {
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
-                                .background(Color(white: 0.045).opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
+                                .background(Color.clear, in: RoundedRectangle(cornerRadius: 20))
+                                .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
                                     TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                                         let angle = Angle.degrees(SharedLEDClock.phase(at: timeline.date) * 360)
@@ -691,7 +692,7 @@ private struct RoyalDashboardView: View {
 
         }
         .padding(20)
-        .background(panel, in: RoundedRectangle(cornerRadius: 28))
+        .background(Color.clear, in: RoundedRectangle(cornerRadius: 28))
         .overlay(RoundedRectangle(cornerRadius: 28).stroke(outline, lineWidth: 1.2))
         .onAppear { refreshAssetFiles() }
     }
@@ -2625,11 +2626,11 @@ private struct CatalogSkinIcon: View {
                     .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if texture {
-                Image("LoginBrand").resizable().interpolation(.high).scaledToFit()
+                Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
                     .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
-                Image("HSCardIcon").resizable().scaledToFit()
+                Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
             }
         }.accessibilityHidden(true)
     }
