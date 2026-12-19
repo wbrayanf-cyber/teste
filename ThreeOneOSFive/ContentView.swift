@@ -53,15 +53,8 @@ struct ContentView: View {
                 compactLayout
             }
         }
-        // O céu orbital fica na raiz do app e ignora a safe area; assim
-        // também aparece atrás da barra de status e do contador superior.
-        .background {
-            ZStack {
-                Color.black
-                TeusOrbitalSky(showTopGlow: false)
-            }
-            .ignoresSafeArea(.all)
-        }
+        // Fundo natalino único, também atrás da barra de status.
+        .background { TeusChristmasSky() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -392,7 +385,7 @@ private struct RoyalDashboardView: View {
     @State private var showActivationMessage = false
     @State private var showSupport = false
     private let red = Color(red: 1, green: 0, blue: 0)
-    private let panel = Color.clear
+    private let panel = Color.black.opacity(0.60)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
@@ -402,12 +395,12 @@ private struct RoyalDashboardView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            TeusOrbitalSky(showTopGlow: false)
-                .ignoresSafeArea(.all)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Color.clear
             ScrollView {
                 VStack(spacing: 22) {
+                    ChristmasWordmark()
+                        .frame(width: 180, height: 78)
+                        .frame(maxWidth: .infinity)
                     statusPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -494,21 +487,7 @@ private struct RoyalDashboardView: View {
         } message: {
             Text("As informações de suporte não estão configuradas neste projeto.")
         }
-        // Fundo aplicado também fora da área útil do dashboard: o TabView/
-        // container pai pode limitar o ZStack interno à safe area.
-        .background {
-            GeometryReader { proxy in
-                ZStack {
-                    Color.black
-                    TeusOrbitalSky(showTopGlow: false)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .ignoresSafeArea(.all)
-            }
-            .ignoresSafeArea(.all)
-        }
+
     }
 
 
@@ -677,7 +656,7 @@ private struct RoyalDashboardView: View {
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
-                                .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+                                .background(Color(white: 0.045).opacity(0.88), in: RoundedRectangle(cornerRadius: 20))
                                 .overlay {
                                     TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
                                         let angle = Angle.degrees(SharedLEDClock.phase(at: timeline.date) * 360)
