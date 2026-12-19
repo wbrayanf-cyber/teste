@@ -23,37 +23,6 @@ extension EnvironmentValues {
     }
 }
 
-private struct LicenseUpdateStatusKey: EnvironmentKey {
-    static let defaultValue = "Aguardando verificação"
-}
-
-extension EnvironmentValues {
-    var licenseUpdateStatus: String {
-        get { self[LicenseUpdateStatusKey.self] }
-        set { self[LicenseUpdateStatusKey.self] = newValue }
-    }
-}
-
-private struct LicenseUpdateAvailableKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-private struct LicenseOpenUpdateKey: EnvironmentKey {
-    static let defaultValue: () -> Void = {}
-}
-
-extension EnvironmentValues {
-    var licenseUpdateAvailable: Bool {
-        get { self[LicenseUpdateAvailableKey.self] }
-        set { self[LicenseUpdateAvailableKey.self] = newValue }
-    }
-
-    var licenseOpenUpdate: () -> Void {
-        get { self[LicenseOpenUpdateKey.self] }
-        set { self[LicenseOpenUpdateKey.self] = newValue }
-    }
-}
-
 private struct LicenseActiveUsersKey: EnvironmentKey {
     static let defaultValue = "--"
 }
@@ -76,9 +45,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var authorized = false
     @State private var expiryDate: Date?
     @State private var availableUpdate: AppUpdate?
-    @State private var dismissedUpdateBuild: Int?
-    @State private var updateStatus = "Aguardando verificação"
-    @State private var apiRevision: Int?
+    @State private var dismissedUpdateVersion: String?
     @State private var busy = false
     @State private var message = ""
     @State private var motivoLogin = ""
@@ -115,7 +82,6 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     private struct AppUpdate: Decodable {
         let version: String
-        let build: Int
         let downloadURL: String
         let notes: String
         let required: Bool
@@ -131,86 +97,53 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     private struct UpdateEnvelope: Decodable {
         let appUpdate: AppUpdate?
-        let hasUpdateField: Bool
-        let apiRevision: Int?
-
-        private enum CodingKeys: String, CodingKey {
-            case appUpdate, apiRevision
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            hasUpdateField = container.contains(.appUpdate)
-            appUpdate = try container.decodeIfPresent(AppUpdate.self, forKey: .appUpdate)
-            apiRevision = try container.decodeIfPresent(Int.self, forKey: .apiRevision)
-        }
-    }
-
-    private var installedBuild: Int? {
-        let value = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
-        let raw = (value as? String) ?? (value as? NSNumber)?.stringValue ?? ""
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let build = Int(text), build > 0 { return build }
-        // Algumas ferramentas de assinatura preservam componentes .0 no build.
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        if let first = parts.first, let build = Int(first), build > 0,
-           parts.count > 1, parts.dropFirst().allSatisfy({ Int($0) == 0 }) {
-            return build
-        }
-        return nil
     }
 
     private var installedVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
     }
 
+    private func versionComponents(_ version: String) -> [Int]? {
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count) else { return nil }
+        var values: [Int] = []
+        for part in parts {
+            guard !part.isEmpty,
+                  part.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+                  let value = Int(part), value >= 0 else { return nil }
+            values.append(value)
+        }
+        while values.count < 3 { values.append(0) }
+        return values
+    }
+
+    private func versionKey(_ version: String) -> String {
+        versionComponents(version)?.map { String($0) }.joined(separator: ".") ?? version
+    }
+
     private func checkUpdate(_ data: Data) {
-        availableUpdate = nil
-        guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data) else {
-            updateStatus = "Resposta de atualização inválida"
+        guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data),
+              let update = envelope.appUpdate,
+              update.url != nil,
+              let current = versionComponents(installedVersion),
+              let published = versionComponents(update.version),
+              current.lexicographicallyPrecedes(published) else {
+            availableUpdate = nil
             return
         }
-        if let revision = envelope.apiRevision { apiRevision = revision }
-        guard envelope.hasUpdateField else {
-            updateStatus = "API sem sistema de versões"
-            return
-        }
-        guard let update = envelope.appUpdate else {
-            updateStatus = "Nenhuma versão publicada"
-            return
-        }
-        guard update.url != nil else {
-            updateStatus = "Link de atualização inválido"
-            return
-        }
-        let isNewer: Bool
-        if let build = installedBuild {
-            isNewer = update.build > build
-        } else {
-            // Caso o assinador modifique o formato do CFBundleVersion,
-            // ainda é possível comparar as versões numéricas.
-            let components = installedVersion.split(separator: ".", omittingEmptySubsequences: false)
-            guard !components.isEmpty, components.allSatisfy({ Int($0) != nil }) else {
-                updateStatus = "Versão local não identificada"
-                return
-            }
-            isNewer = update.version.compare(installedVersion, options: .numeric) == .orderedDescending
-        }
-        updateStatus = isNewer ? "Disponível: v\(update.version) (\(update.build))" : "Atualizado • servidor: \(update.build)"
-        if isNewer { availableUpdate = update }
+        availableUpdate = update
     }
 
     private struct StatsResponse: Decodable {
         let activeUsers: Int?
         let active_users: Int?
         let totalActive: Int?
-        let apiRevision: Int?
     }
 
     var body: some View {
         Group {
             if authorized, let update = availableUpdate,
-               update.required || dismissedUpdateBuild != update.build {
+               update.required || dismissedUpdateVersion != versionKey(update.version) {
                 // Apresente o aviso como a tela raiz, e não como uma camada
                 // sobre o dashboard. Nenhuma navegação do dashboard pode
                 // encobri-lo. O modo opcional tem a ação "Mais tarde".
@@ -222,9 +155,6 @@ struct LicenseGateCloudflare<Content: View>: View {
                     .environment(\.licenseExpiry, expiryDate)
                     .environment(\.licenseIsLifetime, expiryDate == nil)
                     .environment(\.licenseActiveUsers, activeUsersText)
-                    .environment(\.licenseUpdateStatus, updateStatus)
-                    .environment(\.licenseUpdateAvailable, availableUpdate != nil)
-                    .environment(\.licenseOpenUpdate, { dismissedUpdateBuild = nil })
             } else {
                 loginScreen
             }
@@ -334,9 +264,9 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .foregroundStyle(Color(white: 0.80))
                         .multilineTextAlignment(.center)
                     VStack(spacing: 5) {
-                        Text("Versão atual: \(installedVersion) (\(installedBuild ?? 0))")
+                        Text("Versão atual: \(installedVersion)")
                             .foregroundStyle(Color(white: 0.65))
-                        Text("Nova versão: \(update.version) (\(update.build))")
+                        Text("Nova versão: \(update.version)")
                             .foregroundStyle(.white)
                     }
                     .font(.footnote.weight(.semibold))
@@ -359,7 +289,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     }
                     .buttonStyle(.plain)
                     if !update.required {
-                        Button("Mais tarde") { dismissedUpdateBuild = update.build }
+                        Button("Mais tarde") { dismissedUpdateVersion = versionKey(update.version) }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color(white: 0.72))
                             .padding(.top, 2)
@@ -457,10 +387,6 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("loginActiveUsersCounter")
-                        Text("v\(installedVersion) • Build \(installedBuild.map { String($0) } ?? "—") • API \(apiRevision.map { String($0) } ?? "—")")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(Color(white: 0.55))
-                            .accessibilityIdentifier("appVersionDiagnostic")
                     }
                     .padding(20)
                     .frame(maxWidth: 440, minHeight: geometry.size.height)
@@ -486,7 +412,6 @@ struct LicenseGateCloudflare<Content: View>: View {
                 return
             }
             if let stats = try? JSONDecoder().decode(StatsResponse.self, from: data) {
-                apiRevision = stats.apiRevision
                 if let value = stats.activeUsers ?? stats.active_users ?? stats.totalActive {
                     activeUsersText = String(value)
                 } else {

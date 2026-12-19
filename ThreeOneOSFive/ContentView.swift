@@ -255,9 +255,6 @@ private struct RoyalDashboardView: View {
 
     @Environment(\.licenseExpiry) private var licenseExpiry
     @Environment(\.licenseIsLifetime) private var licenseIsLifetime
-    @Environment(\.licenseUpdateStatus) private var licenseUpdateStatus
-    @Environment(\.licenseUpdateAvailable) private var licenseUpdateAvailable
-    @Environment(\.licenseOpenUpdate) private var licenseOpenUpdate
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
@@ -556,17 +553,8 @@ private struct RoyalDashboardView: View {
                 statusRow("checkmark.seal.fill", "Suporte", dispositivoSuportado ? "SUPORTADO" : "NÃO SUPORTADO", dispositivoSuportado ? .green : .red)
             }.buttonStyle(.plain)
             statusRow("lock.shield.fill", "Version", "iOS \(UIDevice.current.systemVersion)", .green)
-            if licenseUpdateAvailable {
-                Button(action: licenseOpenUpdate) {
-                    statusRow("arrow.down.circle", "Atualização", licenseUpdateStatus, red)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Abrir aviso de atualização")
-            } else {
-                statusRow("arrow.down.circle", "Atualização", licenseUpdateStatus, red)
-            }
             if licenseIsLifetime {
-                statusRow("clock.fill", "Validade", "Vitalícia", red)
+                statusRow("clock.fill", "Validade", "Vitalícia", .green)
             } else if let deadline = licenseExpiry {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
@@ -574,7 +562,8 @@ private struct RoyalDashboardView: View {
                     let hours = (seconds % 86400) / 3600
                     let minutes = (seconds % 3600) / 60
                     let remainder = seconds % 60
-                    statusRow("clock.fill", "Validade", String(format: "%dd %02dh %02dm %02ds", days, hours, minutes, remainder), red)
+                    let validityColor: Color = seconds <= 86400 ? red : .green
+                    statusRow("clock.fill", "Validade", String(format: "%dd %02dh %02dm %02ds", days, hours, minutes, remainder), validityColor)
                 }
             }
 
@@ -596,7 +585,7 @@ private struct RoyalDashboardView: View {
             Text(label).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundStyle(Color(white: 0.72))
             Spacer(minLength: 4)
             Text(value).font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(label == "Suporte" ? tint : .white).lineLimit(1).minimumScaleFactor(0.7)
+                .foregroundStyle(label == "Suporte" || label == "Validade" ? tint : .white).lineLimit(1).minimumScaleFactor(0.7)
         }
     }
 
