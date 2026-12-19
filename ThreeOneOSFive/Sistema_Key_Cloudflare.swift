@@ -34,6 +34,26 @@ extension EnvironmentValues {
     }
 }
 
+private struct LicenseUpdateAvailableKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct LicenseOpenUpdateKey: EnvironmentKey {
+    static let defaultValue: () -> Void = {}
+}
+
+extension EnvironmentValues {
+    var licenseUpdateAvailable: Bool {
+        get { self[LicenseUpdateAvailableKey.self] }
+        set { self[LicenseUpdateAvailableKey.self] = newValue }
+    }
+
+    var licenseOpenUpdate: () -> Void {
+        get { self[LicenseOpenUpdateKey.self] }
+        set { self[LicenseOpenUpdateKey.self] = newValue }
+    }
+}
+
 private struct LicenseActiveUsersKey: EnvironmentKey {
     static let defaultValue = "--"
 }
@@ -189,23 +209,22 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     var body: some View {
         Group {
-            if authorized, let update = availableUpdate, update.required {
-                // Uma versão obrigatória impede o acesso à área licenciada,
-                // sem desativar a revalidação da licença.
+            if authorized, let update = availableUpdate,
+               update.required || dismissedUpdateBuild != update.build {
+                // Apresente o aviso como a tela raiz, e não como uma camada
+                // sobre o dashboard. Nenhuma navegação do dashboard pode
+                // encobri-lo. O modo opcional tem a ação "Mais tarde".
                 updateNotice(update)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("ipaUpdateNotice")
             } else if authorized {
-                ZStack {
-                    content()
-                        .environment(\.licenseExpiry, expiryDate)
-                        .environment(\.licenseIsLifetime, expiryDate == nil)
-                        .environment(\.licenseActiveUsers, activeUsersText)
-                        .environment(\.licenseUpdateStatus, updateStatus)
-                        .allowsHitTesting(availableUpdate == nil || dismissedUpdateBuild == availableUpdate?.build)
-                        .accessibilityHidden(availableUpdate != nil && dismissedUpdateBuild != availableUpdate?.build)
-                    if let update = availableUpdate, dismissedUpdateBuild != update.build {
-                        updateNotice(update)
-                    }
-                }
+                content()
+                    .environment(\.licenseExpiry, expiryDate)
+                    .environment(\.licenseIsLifetime, expiryDate == nil)
+                    .environment(\.licenseActiveUsers, activeUsersText)
+                    .environment(\.licenseUpdateStatus, updateStatus)
+                    .environment(\.licenseUpdateAvailable, availableUpdate != nil)
+                    .environment(\.licenseOpenUpdate, { dismissedUpdateBuild = nil })
             } else {
                 loginScreen
             }
@@ -296,7 +315,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     private func updateNotice(_ update: AppUpdate) -> some View {
         ZStack {
-            Color.black.opacity(update.required ? 1 : 0.88).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             GeometryReader { geometry in
               ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
