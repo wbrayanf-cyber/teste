@@ -200,25 +200,14 @@ private struct RoyalDashboardView: View {
                     statusPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                    if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
 
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 20)
-                .padding(.bottom, 20)
+                .padding(.bottom, 112)
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 12) {
-                CommunityLinksButton()
-                // Space reserved for the existing floating chat button.
-                Color.clear
-                    .frame(width: 54, height: 54)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+
         }
         .preferredColorScheme(.dark)
         .task {
@@ -515,6 +504,7 @@ private struct RoyalDashboardView: View {
             }
             BotaoAtualizar3105()
                 .frame(maxWidth: .infinity, alignment: .center)
+            CommunityLinksButton()
 
         }
         .padding(20)
@@ -1884,6 +1874,7 @@ final class RecursosOnlineSync: ObservableObject {
     static let shared = RecursosOnlineSync()
     @Published private(set) var nomes: [String] = []
     @Published private(set) var erro = ""
+    @Published var avisoMigracao = ""
     @Published private(set) var carregando = false
     private(set) var catalogoCompleto = false
     func origem(_ data: Data) -> PatchPackageOrigin {
@@ -1913,7 +1904,7 @@ final class RecursosOnlineSync: ObservableObject {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONEncoder().encode(["key":key, "device":device, "confirmarVazio":app])
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await ProtectedOnlineStorage.session.data(for: req)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
         let state = try JSONDecoder().decode(EstadoVazio.self, from: data)
         return state.app == app && state.vazio
@@ -1971,7 +1962,7 @@ final class RecursosOnlineSync: ObservableObject {
             guard let self else { return }
             let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
                 .appendingPathComponent("skin-photos-" + app + ".json")
-            if photos.isEmpty, let file, let raw = try? Data(contentsOf: file),
+            if photos.isEmpty, let file, let raw = try? ProtectedOnlineStorage.read(file),
                let saved = try? JSONDecoder().decode([String: SkinPhoto].self, from: raw) {
                 photos = saved
             }
@@ -1988,7 +1979,7 @@ final class RecursosOnlineSync: ObservableObject {
                     req.setValue("application/json", forHTTPHeaderField: "Content-Type")
                     req.httpBody = try JSONEncoder().encode(PhotoQuery(key: key, device: device, fotosApp: app,
                         conhecidas: prior.mapValues { _ in true }, cursor: cursor))
-                    let (raw, response) = try await URLSession.shared.data(for: req)
+                    let (raw, response) = try await ProtectedOnlineStorage.session.data(for: req)
                     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
                     let page = try JSONDecoder().decode(PhotoPage.self, from: raw)
                     for item in page.fotos {
@@ -2006,7 +1997,7 @@ final class RecursosOnlineSync: ObservableObject {
                 try Task.checkCancellation()
                 photos = updated
                 if let file, let bytes = try? JSONEncoder().encode(updated) {
-                    try? bytes.write(to: file, options: .atomic)
+                    try? ProtectedOnlineStorage.write(bytes, to: file)
                 }
             } catch {
                 if !Task.isCancelled { requestedPhotos = false }
@@ -2015,7 +2006,8 @@ final class RecursosOnlineSync: ObservableObject {
     }
 
     func atualizar(projeto: String, key: String, device: String, manual: Bool) async {
-        guard !carregando, !key.isEmpty, !device.isEmpty, projeto == "3105" else { return }
+        guard !carregando, !key.isEmpty, !device.isEmpty, projeto == "3105",
+              ProtectedOnlineStorage.isUnlocked else { return }
         refreshPhotos(app: projeto, key: key, device: device, manual: manual)
         carregando = true
         erro = ""
@@ -2026,13 +2018,13 @@ final class RecursosOnlineSync: ObservableObject {
             try fm.createDirectory(at: pasta, withIntermediateDirectories: true)
             let indiceLocal = pasta.deletingLastPathComponent().appendingPathComponent(projeto + "-catalogo-v1.json")
             let versaoLocal = pasta.deletingLastPathComponent().appendingPathComponent(projeto + "-versao-v1.txt")
-            if !manual, fm.fileExists(atPath: indiceLocal.path),
-               !deveConferirServidor {
-                let salvos = try JSONDecoder().decode([String].self, from: Data(contentsOf: indiceLocal))
+            if !manual, !deveConferirServidor,
+               let bytes = try? ProtectedOnlineStorage.read(indiceLocal),
+               let salvos = try? JSONDecoder().decode([String].self, from: bytes) {
                 let disponiveis = salvos.filter { nome in
                     !nome.isEmpty && nome != "." && nome != ".." &&
                     !nome.contains("/") && !nome.contains("\\") && !nome.contains("\0") &&
-                    fm.fileExists(atPath: pasta.appendingPathComponent(nome).path)
+                    ProtectedOnlineStorage.isProtectedFile(pasta.appendingPathComponent(nome))
                 }
                 nomes = disponiveis
                 if projeto == "3105" {
@@ -2051,7 +2043,7 @@ final class RecursosOnlineSync: ObservableObject {
                 var request = URLRequest(url: base.appendingPathComponent(nome), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
                 request.setValue(Data(key.utf8).base64EncodedString(), forHTTPHeaderField: "x-license-key")
                 request.setValue(device, forHTTPHeaderField: "x-device-id")
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await ProtectedOnlineStorage.session.data(for: request)
                 if nome == "catalogo", (response as? HTTPURLResponse)?.statusCode == 409 {
                     return Data("[]".utf8) // A confirmação independente abaixo continua obrigatória.
                 }
@@ -2061,15 +2053,20 @@ final class RecursosOnlineSync: ObservableObject {
             let remota = try? JSONDecoder().decode(Versao.self, from: try await obter("versao"))
             try Task.checkCancellation()
             if !manual, let remota, !remota.versao.isEmpty,
-               (try? String(contentsOf: versaoLocal, encoding: .utf8)) == remota.versao,
-               let bytes = try? Data(contentsOf: indiceLocal),
+               let versionBytes = try? ProtectedOnlineStorage.read(versaoLocal),
+               String(data: versionBytes, encoding: .utf8) == remota.versao,
+               let bytes = try? ProtectedOnlineStorage.read(indiceLocal),
                let salvos = try? JSONDecoder().decode([String].self, from: bytes),
                remota.quantidade == nil || remota.quantidade == salvos.count,
-               salvos.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") && !$0.contains("\\") && !$0.contains("\0") && fm.fileExists(atPath: pasta.appendingPathComponent($0).path) }) {
+               salvos.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") && !$0.contains("\\") && !$0.contains("\0") && ProtectedOnlineStorage.isProtectedFile(pasta.appendingPathComponent($0)) }) {
                 nomes = salvos
                 if projeto == "3105" {
+                    let cached = salvos.map { pasta.appendingPathComponent($0) }
+                        .filter { $0.pathExtension.lowercased() == "3105" }
+                    let changed = !catalogoCompleto || pacotes3105 != cached
                     catalogoCompleto = true
-                    pacotes3105 = salvos.map { pasta.appendingPathComponent($0) }.filter { $0.pathExtension.lowercased() == "3105" }
+                    pacotes3105 = cached
+                    if changed { revisao3105 += 1 }
                 }
                 return
             }
@@ -2110,7 +2107,7 @@ final class RecursosOnlineSync: ObservableObject {
                 do {
                     try Task.checkCancellation()
                     let data: Data
-                    if let hash = hashes[nome], let local = try? Data(contentsOf: pasta.appendingPathComponent(nome)),
+                    if let hash = hashes[nome], let local = try? ProtectedOnlineStorage.read(pasta.appendingPathComponent(nome)),
                        SHA256.hash(data: local).map({ String(format: "%02x", $0) }).joined() == hash.lowercased() {
                         data = local
                     } else {
@@ -2122,7 +2119,7 @@ final class RecursosOnlineSync: ObservableObject {
                         _ = try PatchPackageCodec.inspect(data)
                     }
                     try Task.checkCancellation()
-                    try data.write(to: destino, options: [.atomic, .completeFileProtection])
+                    try ProtectedOnlineStorage.write(data, to: destino)
                     return true
                 } catch {
                     return false
@@ -2179,7 +2176,7 @@ final class RecursosOnlineSync: ObservableObject {
             try fm.moveItem(at: pasta, to: anterior)
             do {
                 try fm.moveItem(at: temporaria, to: pasta)
-                try JSONEncoder().encode(baixados).write(to: indiceLocal, options: .atomic)
+                try ProtectedOnlineStorage.write(JSONEncoder().encode(baixados), to: indiceLocal)
             } catch {
                 if fm.fileExists(atPath: pasta.path) { try? fm.moveItem(at: pasta, to: temporaria) }
                 try? fm.moveItem(at: anterior, to: pasta)
@@ -2187,7 +2184,7 @@ final class RecursosOnlineSync: ObservableObject {
             }
             try? fm.removeItem(at: anterior)
             if let remota, !remota.versao.isEmpty {
-                try? remota.versao.write(to: versaoLocal, atomically: true, encoding: .utf8)
+                try? ProtectedOnlineStorage.write(Data(remota.versao.utf8), to: versaoLocal)
             } else {
                 try? fm.removeItem(at: versaoLocal)
             }

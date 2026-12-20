@@ -1,4 +1,139 @@
 import Foundation
+import CryptoKit
+
+/// At-rest encryption for the app-owned online cache. The 256-bit key is kept
+/// in process memory, never in preferences, files, or the compiled binary.
+enum ProtectedOnlineStorage {
+    private static let magic = Data("TEUS-CACHE-V1\0".utf8)
+    private static let mutex = NSLock()
+    private static var keyBytes: Data?
+
+    // Avoid persisting unencrypted HTTP responses or the validation key in URLCache.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    enum StorageError: LocalizedError {
+        case locked, invalidEnvelope
+        var errorDescription: String? {
+            switch self {
+            case .locked: return "Valide sua chave para acessar os arquivos protegidos."
+            case .invalidEnvelope: return "O cache protegido está inválido ou precisa ser atualizado."
+            }
+        }
+    }
+
+    @discardableResult
+    static func unlock(_ encoded: String?) throws -> Bool {
+        guard let encoded, let bytes = Data(base64Encoded: encoded), bytes.count == 32 else {
+            lock()
+            throw StorageError.locked
+        }
+        mutex.lock()
+        defer { mutex.unlock() }
+        let changed = keyBytes != bytes
+        keyBytes = bytes
+        return changed
+    }
+
+    static func lock() {
+        mutex.lock()
+        keyBytes = nil
+        mutex.unlock()
+    }
+
+    static var isUnlocked: Bool {
+        mutex.lock()
+        defer { mutex.unlock() }
+        return keyBytes != nil
+    }
+
+    private static func key() throws -> SymmetricKey {
+        mutex.lock()
+        defer { mutex.unlock() }
+        guard let keyBytes else { throw StorageError.locked }
+        return SymmetricKey(data: keyBytes)
+    }
+
+    static func isProtected(_ data: Data) -> Bool { data.starts(with: magic) }
+
+    static func isProtectedFile(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let prefix = try? handle.read(upToCount: magic.count) else { return false }
+        return prefix == magic
+    }
+
+    static func decode(_ data: Data, allowLegacy: Bool = false) throws -> Data {
+        guard isProtected(data) else {
+            if allowLegacy { return data }
+            throw StorageError.invalidEnvelope
+        }
+        let box = try AES.GCM.SealedBox(combined: Data(data.dropFirst(magic.count)))
+        return try AES.GCM.open(box, using: key(), authenticating: magic)
+    }
+
+    static func read(_ url: URL) throws -> Data {
+        try decode(Data(contentsOf: url, options: .mappedIfSafe))
+    }
+
+    static func write(_ data: Data, to url: URL) throws {
+        let box = try AES.GCM.seal(data, using: key(), authenticating: magic)
+        guard let combined = box.combined else { throw StorageError.invalidEnvelope }
+        var output = magic
+        output.append(combined)
+        try output.write(to: url, options: [.atomic, .completeFileProtection])
+    }
+
+    /// Rewrap only files within the app's own previously defined cache paths.
+    /// Never traverse symbolic links or move/delete unrelated user documents.
+    @discardableResult
+    static func protectLegacyFile(_ url: URL) throws -> Bool {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { return false }
+        guard !isProtectedFile(url) else { return false }
+        try write(Data(contentsOf: url, options: .mappedIfSafe), to: url)
+        return true
+    }
+
+    static func migrateDownloads(fileManager fm: FileManager = .default) throws -> Bool {
+        var changed = false
+        if let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            let base = support.appendingPathComponent("RecursosOnline", isDirectory: true)
+            if fm.fileExists(atPath: base.path) {
+                let values = try base.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard values.isDirectory == true, values.isSymbolicLink != true else { throw StorageError.invalidEnvelope }
+                let entries = try fm.contentsOfDirectory(at: base,
+                    includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey])
+                for entry in entries {
+                    let name = entry.lastPathComponent
+                    if name == "3105-catalogo-v1.json" || name == "3105-versao-v1.txt" {
+                        if try protectLegacyFile(entry) { changed = true }
+                    } else if name == "3105" || UUID(uuidString: name) != nil {
+                        let attrs = try entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                        guard attrs.isDirectory == true, attrs.isSymbolicLink != true else { continue }
+                        let files = try fm.contentsOfDirectory(at: entry,
+                            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                        for file in files {
+                            if try protectLegacyFile(file) { changed = true }
+                        }
+                    }
+                }
+            }
+        }
+        if let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            let photoCache = caches.appendingPathComponent("skin-photos-3105.json")
+            if fm.fileExists(atPath: photoCache.path), try protectLegacyFile(photoCache) { changed = true }
+        }
+        return changed
+    }
+}
+
 
 struct PatchLibraryItem: Identifiable {
     let summary: PatchPackageSummary
@@ -11,7 +146,7 @@ struct PatchLibraryItem: Identifiable {
     var id: UUID { summary.packageID }
     var isLocked: Bool { project == nil }
     var canInspectContents: Bool {
-        guard let project else { return false }
+        guard origin?.repositoryName != "KV 3105", let project else { return false }
         return PatchProjectAccessPolicy.canInspectContents(
             project: project,
             isAuthorCopy: isAuthorCopy
@@ -93,7 +228,10 @@ enum PatchProjectLibrary {
                         fileManager: fileManager
                     )
                 )
-                if summary.schemaVersion >= 2, let project = decoded?.project {
+                // Online packages remain in the protected library, not in an editable
+                // plaintext workspace. Existing local/author projects retain their behavior.
+                if item.origin?.repositoryName != "KV 3105",
+                   summary.schemaVersion >= 2, let project = decoded?.project {
                     if PatchProjectAccessPolicy.shouldMaterializeWorkspace(
                         project: project,
                         isAuthorCopy: isAuthorCopy
@@ -120,7 +258,80 @@ enum PatchProjectLibrary {
         }
     }
 
-    static func readPackage(at url: URL) throws -> Data {
+
+    static func migrateLegacyOnlinePackages(fileManager fm: FileManager = .default) throws -> Int {
+        let root = try packageRootURL(fileManager: fm)
+        let attrs = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard attrs.isDirectory == true, attrs.isSymbolicLink != true else {
+            throw ProtectedOnlineStorage.StorageError.invalidEnvelope
+        }
+        let urls = try fm.contentsOfDirectory(at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+        var preserved = 0
+        for url in urls where url.pathExtension.lowercased() == "3105" {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  !ProtectedOnlineStorage.isProtectedFile(url) else { continue }
+            let raw = try Data(contentsOf: url, options: .mappedIfSafe)
+            guard let summary = try? PatchPackageCodec.inspect(raw),
+                  let origin = loadOrigin(packageID: summary.packageID, fileManager: fm),
+                  origin.repositoryName == "KV 3105",
+                  !isAuthorCopy(packageID: summary.packageID, fileManager: fm) else { continue }
+            guard origin.packageIdentifier == Data(SHA256.hash(data: raw)).base64EncodedString() else {
+                // An edited library copy is not disposable server cache.
+                preserved += 1
+                continue
+            }
+            if let workspace = PatchWorkspaceService.workspaceURL(projectID: summary.packageID, fileManager: fm) {
+                let decoded: DecodedPatchPackage?
+                if let contentKey = try? PatchKeyStore.load(for: summary) {
+                    decoded = try? PatchPackageCodec.decode(raw, contentKey: contentKey)
+                } else {
+                    decoded = try? PatchPackageCodec.decode(raw, password: nil)
+                }
+                if let project = decoded?.project,
+                   let snapshot = try? PatchWorkspaceService.snapshot(baseProject: project,
+                       workspaceURL: workspace, fileManager: fm),
+                   isUnmodifiedGeneratedWorkspace(snapshot, original: project) {
+                    try fm.removeItem(at: workspace)
+                } else {
+                    // Preserve edits and any unexpected files.
+                    preserved += 1
+                }
+            }
+            try ProtectedOnlineStorage.write(raw, to: url)
+        }
+        return preserved
+    }
+
+    private static func isUnmodifiedGeneratedWorkspace(_ snapshot: PatchProject, original: PatchProject) -> Bool {
+        func ruleKey(_ bundle: String, _ path: String) -> String { bundle + "\0" + path }
+        let expected = Dictionary(original.rules.map {
+            (ruleKey($0.bundleID, $0.relativePath), $0.replacementData)
+        }, uniquingKeysWith: { a, _ in a })
+        let actual = Dictionary(snapshot.rules.map {
+            (ruleKey($0.bundleID, $0.relativePath), $0.replacementData)
+        }, uniquingKeysWith: { a, _ in a })
+        guard expected == actual, original.rules.count == snapshot.rules.count,
+              Set(snapshot.allBundleIdentifiers) == Set(original.allBundleIdentifiers),
+              snapshot.name == original.name else { return false }
+        var expectedDirs = Set<String>()
+        func addDirs(_ bundle: String, _ path: String, includingLast: Bool) {
+            let parts = path.split(separator: "/")
+            let count = includingLast ? parts.count : max(0, parts.count - 1)
+            guard count > 0 else { return }
+            for end in 1...count {
+                expectedDirs.insert(ruleKey(bundle, parts.prefix(end).joined(separator: "/")))
+            }
+        }
+        for directory in original.directories { addDirs(directory.bundleID, directory.relativePath, includingLast: true) }
+        for rule in original.rules { addDirs(rule.bundleID, rule.relativePath, includingLast: false) }
+        let actualDirs = Set(snapshot.directories.map { ruleKey($0.bundleID, $0.relativePath) })
+        return actualDirs == expectedDirs
+    }
+
+    private static func readDiskPackage(at url: URL) throws -> Data {
         let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
         guard values.isDirectory != true,
               values.isSymbolicLink != true,
@@ -130,10 +341,15 @@ enum PatchProjectLibrary {
         return try Data(contentsOf: url, options: .mappedIfSafe)
     }
 
+    static func readPackage(at url: URL) throws -> Data {
+        try ProtectedOnlineStorage.decode(readDiskPackage(at: url), allowLegacy: true)
+    }
+
     static func save(
         data: Data,
         projectName: String,
         existingURL: URL? = nil,
+        protectOnline: Bool = false,
         fileManager: FileManager = .default
     ) throws -> URL {
         let destination: URL
@@ -150,7 +366,11 @@ enum PatchProjectLibrary {
             }
             destination = candidate
         }
-        try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        if protectOnline || ProtectedOnlineStorage.isProtectedFile(destination) {
+            try ProtectedOnlineStorage.write(data, to: destination)
+        } else {
+            try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        }
         return destination
     }
 
@@ -213,7 +433,8 @@ enum PatchProjectLibrary {
         // Importing a package into the library does not activate it.
         // Multiple alternative packages may legitimately reference the same
         // target paths. Enforce target safety at application time instead.
-        let previousData = try existingURL.map { try readPackage(at: $0) }
+        // Rollback must restore the original on-disk bytes, including encryption.
+        let previousData = try existingURL.map { try readDiskPackage(at: $0) }
         let originURL = try originFileURL(
             packageID: summary.packageID,
             fileManager: fileManager
@@ -230,9 +451,13 @@ enum PatchProjectLibrary {
                 data: data,
                 projectName: decoded.project.name,
                 existingURL: existingURL,
+                protectOnline: origin?.repositoryName == "KV 3105",
                 fileManager: fileManager
             )
-            if summary.schemaVersion >= 2 {
+            if origin?.repositoryName == "KV 3105" {
+                // Online packages are never materialized as plaintext workspaces.
+                // Any legacy edited local copies are preserved by the migration.
+            } else if summary.schemaVersion >= 2 {
                 if PatchProjectAccessPolicy.shouldMaterializeWorkspace(
                     project: decoded.project,
                     isAuthorCopy: authorCopy

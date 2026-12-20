@@ -75,6 +75,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     private struct ValidationRequest: Encodable {
         let key: String
         let device: String
+        let cacheProtection: Int = 1
     }
 
     private struct ValidationResponse: Decodable {
@@ -83,6 +84,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         let lifetime: Bool?
         let erro: String?
         let motivo: String?
+        let cacheProtectionKey: String?
     }
 
     private struct AppUpdate: Decodable {
@@ -219,6 +221,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             guard let deadline = expiryDate else { return }
             while !Task.isCancelled {
                 if Date() >= deadline {
+                    ProtectedOnlineStorage.lock()
                     authorized = false
                     savedKey = ""
                     motivoLogin = "expired"
@@ -523,6 +526,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         defer { busy = false }
 
         guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
+            ProtectedOnlineStorage.lock()
             authorized = false
             message = "Não foi possível identificar este dispositivo."
             return
@@ -540,12 +544,13 @@ struct LicenseGateCloudflare<Content: View>: View {
                 ValidationRequest(key: value, device: deviceID)
             )
 
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await ProtectedOnlineStorage.session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
             }
 
             if http.statusCode >= 500 || http.statusCode == 429 {
+                ProtectedOnlineStorage.lock()
                 authorized = false
                 expiryDate = nil
                 motivoLogin = "network"
@@ -555,6 +560,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             let result = try JSONDecoder().decode(ValidationResponse.self, from: data)
 
             guard http.statusCode == 200, result.valido == true else {
+                ProtectedOnlineStorage.lock()
                 authorized = false
                 expiryDate = nil
                 savedKey = ""
@@ -578,6 +584,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 guard let expiresMilliseconds = result.expires,
                       expiresMilliseconds.isFinite,
                       expiresMilliseconds > 0 else {
+                    ProtectedOnlineStorage.lock()
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
@@ -587,6 +594,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 
                 let expiration = Date(timeIntervalSince1970: expiresMilliseconds / 1000)
                 guard expiration > Date() else {
+                    ProtectedOnlineStorage.lock()
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
@@ -597,6 +605,33 @@ struct LicenseGateCloudflare<Content: View>: View {
                 deadline = expiration
             }
 
+            guard let protectionKey = result.cacheProtectionKey,
+                  Data(base64Encoded: protectionKey)?.count == 32 else {
+                ProtectedOnlineStorage.lock()
+                authorized = false
+                message = "Atualize o servidor para habilitar a proteção dos arquivos."
+                return
+            }
+            let needsMigration = !authorized
+            let keyChanged = try ProtectedOnlineStorage.unlock(protectionKey)
+            if needsMigration || keyChanged {
+                // No extra network calls. Rewrap the existing app-owned cache before
+                // the UI or library is allowed to load any package.
+                let migration = try await Task.detached(priority: .utility) {
+                    let changed = try ProtectedOnlineStorage.migrateDownloads()
+                    let preserved = try PatchProjectLibrary.migrateLegacyOnlinePackages()
+                    return (changed, preserved)
+                }.value
+                guard ProtectedOnlineStorage.isUnlocked, deadline.map({ $0 > Date() }) ?? true else {
+                    ProtectedOnlineStorage.lock()
+                    authorized = false
+                    return
+                }
+                if migration.0 { RecursosOnlineSync.shared.deveConferirServidor = true }
+                if migration.1 > 0 {
+                    RecursosOnlineSync.shared.avisoMigracao = "Cópias locais modificadas foram preservadas."
+                }
+            }
             let acessoAnterior = authorized && availableUpdate?.required != true
             checkUpdate(data)
             let primeiraValidacao = !acessoAnterior && availableUpdate?.required != true
@@ -607,12 +642,18 @@ struct LicenseGateCloudflare<Content: View>: View {
             authorized = true
             if primeiraValidacao {
                 await RecursosOnlineSync.shared.atualizar(projeto: "3105", key: value, device: deviceID, manual: false)
+                RecursosOnlineSync.shared.deveConferirServidor = false
             }
         } catch {
+            ProtectedOnlineStorage.lock()
             authorized = false
             expiryDate = nil
             motivoLogin = "network"
-            message = error is URLError ? "Falha de conexão. Tente novamente." : "Resposta inválida do servidor. Tente novamente."
+            if error is ProtectedOnlineStorage.StorageError {
+                message = "Não foi possível preparar os arquivos protegidos. Tente novamente."
+            } else {
+                message = error is URLError ? "Falha de conexão. Tente novamente." : "Não foi possível concluir a validação. Tente novamente."
+            }
         }
     }
 }
