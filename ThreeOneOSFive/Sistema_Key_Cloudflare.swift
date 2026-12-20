@@ -47,6 +47,11 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     @State private var key = ""
     @State private var authorized = false
+    @State private var syncSessionTag: String?
+    @State private var licenseGeneration = UUID()
+    @State private var syncValidationPending = false
+    @State private var syncValidationTask: Task<Void, Never>?
+    @State private var syncValidationTaskID = UUID()
     @State private var expiryDate: Date?
     @State private var availableUpdate: AppUpdate?
     @State private var dismissedUpdateVersion: String?
@@ -76,6 +81,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         let key: String
         let device: String
         let cacheProtection: Int = 1
+        let syncEvents: Int = 1
     }
 
     private struct ValidationResponse: Decodable {
@@ -85,6 +91,8 @@ struct LicenseGateCloudflare<Content: View>: View {
         let erro: String?
         let motivo: String?
         let cacheProtectionKey: String?
+        let syncSessionTag: String?
+        let activeUsers: Int?
     }
 
     private struct AppUpdate: Decodable {
@@ -195,21 +203,13 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
         .task {
             key = savedKey
-            await refreshStats()
             if !savedKey.isEmpty {
                 await validate(savedKey)
-            }
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(nanoseconds: 30_000_000_000)
-                } catch {
-                    return
-                }
+            } else {
                 await refreshStats()
-                if scenePhase == .active && authorized && !busy {
-                    await validate(savedKey)
-                }
             }
+            // No periodic HTTP calls: validate on launch and when returning
+            // to the foreground. Published update events still use WebSocket.
         }
         // Uma única conexão para arquivos e avisos de nova versão.
         // Continua ativa mesmo se o dashboard for substituído pelo aviso.
@@ -221,6 +221,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             guard let deadline = expiryDate else { return }
             while !Task.isCancelled {
                 if Date() >= deadline {
+                    licenseGeneration = UUID()
                     ProtectedOnlineStorage.lock()
                     authorized = false
                     savedKey = ""
@@ -238,9 +239,10 @@ struct LicenseGateCloudflare<Content: View>: View {
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 Task {
-                    await refreshStats()
                     if authorized && !busy {
                         await validate(savedKey)
+                    } else if !authorized && !busy {
+                        await refreshStats()
                     }
                 }
             }
@@ -255,7 +257,9 @@ struct LicenseGateCloudflare<Content: View>: View {
         var connectedOnce = false
 
         while authorized && scenePhase == .active && !Task.isCancelled {
-            let socket = URLSession.shared.webSocketTask(with: endpoint)
+            var request = URLRequest(url: endpoint)
+            if let syncSessionTag { request.setValue(syncSessionTag, forHTTPHeaderField: "x-sync-session") }
+            let socket = URLSession.shared.webSocketTask(with: request)
             socket.resume()
             do {
                 try await withTaskCancellationHandler(operation: {
@@ -270,8 +274,11 @@ struct LicenseGateCloudflare<Content: View>: View {
                     if connectedOnce {
                         // Após uma perda de conexão, confira alterações perdidas uma vez.
                         NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
-                        await refreshStats()
                     }
+                    // One validation on a successful connection closes the gap
+                    // between login and subscription, and catches missed events
+                    // after reconnecting. No recurring timer is involved.
+                    if connectedOnce || syncSessionTag != nil { queueSyncValidation() }
                     connectedOnce = true
 
                     while !Task.isCancelled {
@@ -292,6 +299,13 @@ struct LicenseGateCloudflare<Content: View>: View {
                             // Nenhum link ou credencial passa pelo WebSocket.
                             // Busque a publicação autenticada apenas quando houver evento.
                             await refreshStats()
+                        case "license_changed":
+                            guard let reason = event["reason"] as? String else { continue }
+                            handleLicenseEvent(reason)
+                        case "stats_updated":
+                            if let count = event["activeUsers"] as? Int, count >= 0 {
+                                activeUsersText = String(count)
+                            }
                         default: break
                         }
                     }
@@ -475,6 +489,58 @@ struct LicenseGateCloudflare<Content: View>: View {
         .preferredColorScheme(.dark)
     }
 
+
+    @MainActor
+    private func queueSyncValidation() {
+        guard authorized, !savedKey.isEmpty else { return }
+        syncValidationPending = true
+        guard syncValidationTask == nil else { return }
+        let id = UUID()
+        syncValidationTaskID = id
+        syncValidationTask = Task { @MainActor in
+            defer { if syncValidationTaskID == id { syncValidationTask = nil } }
+            while syncValidationTaskID == id && syncValidationPending && authorized && !Task.isCancelled {
+                if busy {
+                    do { try await Task.sleep(nanoseconds: 200_000_000) }
+                    catch { return }
+                    continue
+                }
+                syncValidationPending = false
+                await validate(savedKey)
+            }
+        }
+    }
+
+    @MainActor
+    private func handleLicenseEvent(_ reason: String) {
+        if reason == "revalidate" {
+            queueSyncValidation()
+            return
+        }
+        guard ["blocked","frozen","invalid","expired","device"].contains(reason), authorized else { return }
+        // This targeted notification came from the API after a successful
+        // persisted license change. Close access immediately, including if a
+        // previous validation or download is still in progress.
+        licenseGeneration = UUID()
+        syncValidationPending = false
+        syncValidationTaskID = UUID()
+        syncValidationTask?.cancel()
+        syncValidationTask = nil
+        ProtectedOnlineStorage.lock()
+        authorized = false
+        expiryDate = nil
+        syncSessionTag = nil
+        savedKey = ""
+        motivoLogin = reason
+        switch reason {
+        case "blocked": message = "Chave bloqueada"
+        case "frozen": message = "Chave pausada"
+        case "expired": message = "Chave expirada"
+        case "device": message = "Dispositivo desvinculado. Informe sua chave."
+        default: message = "Chave inválida"
+        }
+    }
+
     private func submit() {
         let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !value.isEmpty else { return }
@@ -523,6 +589,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         message = ""
         motivoLogin = ""
         busy = true
+        let generation = licenseGeneration
         defer { busy = false }
 
         guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
@@ -545,6 +612,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             )
 
             let (data, response) = try await ProtectedOnlineStorage.session.data(for: request)
+            guard generation == licenseGeneration, !Task.isCancelled else { return }
             guard let http = response as? HTTPURLResponse else {
                 throw URLError(.badServerResponse)
             }
@@ -626,7 +694,8 @@ struct LicenseGateCloudflare<Content: View>: View {
                     try PatchProjectLibrary.migrateLegacyOnlinePackages()
                 }.value
                 let migration = try await (downloads, library)
-                guard ProtectedOnlineStorage.isUnlocked, deadline.map({ $0 > Date() }) ?? true else {
+                guard generation == licenseGeneration, !Task.isCancelled,
+                      ProtectedOnlineStorage.isUnlocked, deadline.map({ $0 > Date() }) ?? true else {
                     ProtectedOnlineStorage.lock()
                     authorized = false
                     return
@@ -639,16 +708,22 @@ struct LicenseGateCloudflare<Content: View>: View {
             let acessoAnterior = authorized && availableUpdate?.required != true
             checkUpdate(data)
             let primeiraValidacao = !acessoAnterior && availableUpdate?.required != true
+            if let tag = result.syncSessionTag, tag.count == 43 { syncSessionTag = tag }
+            else { syncSessionTag = nil }
+            if let count = result.activeUsers, count >= 0 { activeUsersText = String(count) }
             expiryDate = deadline
             savedKey = value
             key = value
             message = ""
             authorized = true
+            if result.activeUsers == nil { await refreshStats() }
+            guard generation == licenseGeneration, authorized, !Task.isCancelled else { return }
             if primeiraValidacao {
                 await RecursosOnlineSync.shared.atualizar(projeto: "3105", key: value, device: deviceID, manual: false)
                 RecursosOnlineSync.shared.deveConferirServidor = false
             }
         } catch {
+            guard generation == licenseGeneration, !Task.isCancelled else { return }
             ProtectedOnlineStorage.lock()
             authorized = false
             expiryDate = nil

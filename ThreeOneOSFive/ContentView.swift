@@ -892,26 +892,16 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         stopped = false; credentials = ["key":key,"device":device]; busy = true; error = ""
         defer { if generation == id { stop() } }
         guard !key.isEmpty, !device.isEmpty else { error = "Entre com uma Key válida antes de abrir o chat."; return }
-        var nextRefresh = Date.distantPast
         while !Task.isCancelled && !stopped && generation == id {
             do {
                 if token.isEmpty || expiry - Date().timeIntervalSince1970 * 1000 < 60000 {
                     disconnect(); try await authenticate()
-                    nextRefresh = .distantPast
                 }
                 try checkCurrent(id)
                 busy = false
-                if profile != nil {
-                    if socket == nil {
-                        connect()
-                        nextRefresh = .distantPast
-                    }
-                    if Date() >= nextRefresh {
-                        try await refresh()
-                        nextRefresh = Date().addingTimeInterval(25)
-                    }
-                }
-                // Check the socket more often, without increasing HTTP polling.
+                if profile != nil, socket == nil { connect() }
+                // Local reconnection/expiry check. Chat data is requested only
+                // on a successful connection or a WebSocket message.
                 try await Task.sleep(nanoseconds: 3_000_000_000)
             } catch is CancellationError { return }
             catch {
@@ -1040,14 +1030,25 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         var req = URLRequest(url: url); req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let ws = URLSession.shared.webSocketTask(with: req); socket = ws; ws.resume()
         listener = Task { [weak self] in
-            while !Task.isCancelled {
-                do { _ = try await ws.receive(); guard let self, self.socket === ws, !self.stopped else { return }; self.connected = true; try await self.refresh() }
-                catch {
-                    guard let self, self.socket === ws else { return }
-                    ws.cancel(with: .goingAway, reason: nil)
-                    self.socket = nil; self.listener = nil; self.connected = false
-                    return
+            do {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    ws.sendPing { error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume() }
+                    }
                 }
+                guard let self, self.socket === ws, !self.stopped, !Task.isCancelled else { return }
+                self.connected = true
+                try await self.refresh()
+                while !Task.isCancelled {
+                    _ = try await ws.receive()
+                    guard self.socket === ws, !self.stopped else { return }
+                    try await self.refresh()
+                }
+            } catch {
+                guard let self, self.socket === ws else { return }
+                ws.cancel(with: .goingAway, reason: nil)
+                self.socket = nil; self.listener = nil; self.connected = false
             }
         }
     }
