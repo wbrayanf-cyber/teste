@@ -8,21 +8,6 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>ChatGPT</string>
-	<key>CFBundleDocumentTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleTypeName</key>
-			<string>3105 Patch Package</string>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>LSHandlerRank</key>
-			<string>Owner</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>com.yangjiii.3105.patch-package</string>
-			</array>
-		</dict>
-	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,27 +20,14 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.yangjiii.3105.patch-import</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>threeoneosfive</string>
-			</array>
-		</dict>
-	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
+	<false/>
 	<key>MinimumOSVersion</key>
 	<string>16.0</string>
-	<key>NSDocumentsFolderUsageDescription</key>
-	<string>3105 needs access to documents.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>3105 needs access to photos for wallpaper customization.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -64,7 +36,7 @@
 		<false/>
 	</dict>
 	<key>UIFileSharingEnabled</key>
-	<true/>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
@@ -77,28 +49,6 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>3105 Patch Package</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.yangjiii.3105.patch-package</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>3105</string>
-				</array>
-				<key>public.mime-type</key>
-				<string>application/x-3105-patch</string>
-			</dict>
-		</dict>
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Permitir a gravação de mensagens de voz no chat, quando você tocar no microfone.</string>

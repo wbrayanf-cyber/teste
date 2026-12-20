@@ -44,9 +44,6 @@ struct ThreeOneOSFiveApp: App {
                 guard phase == .active else { return }
                 appState.detectSupport()
             }
-            .onOpenURL { url in
-                patchDraftCoordinator.presentImport(url)
-            }
                     }
                 }
             }
