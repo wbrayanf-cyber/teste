@@ -94,7 +94,9 @@ private struct RoyalDashboardView: View {
     @State private var listRefreshID = UUID()
     @State private var listLoading = false
     @AppStorage("license.savedKey") private var onlineKey = ""
-    @State private var catalogPackageFiles: [URL] = []
+    @State private var catalogPackageFiles: [OnlineCatalogPackage] = []
+    @State private var catalogPreparationTask: Task<[OnlineCatalogPackage], Never>?
+    @State private var catalogPreparationID = UUID()
     private nonisolated static func cleanPatchName(_ name: String) -> String {
         if name.lowercased() == "pers dimitri" { return "PERS - DIMITRI" }
         if name.lowercased() == "pers alok22" { return "PERS - ALOK 22" }
@@ -120,7 +122,7 @@ private struct RoyalDashboardView: View {
         let name: String
     }
     private nonisolated static func buildCategoryLists(
-        catalogPackageFiles: [URL],
+        catalogPackageFiles: [OnlineCatalogPackage],
         libraryItems: [PatchLibraryItem]
     ) -> [String: [ListedFile]] {
         guard !Task.isCancelled else { return [:] }
@@ -145,16 +147,16 @@ private struct RoyalDashboardView: View {
             return targets
         }
 
-        // Only files in the online catalog are eligible for display.
-        for url in catalogPackageFiles {
+        // Only catalog entries whose authenticated bytes match the already
+        // decoded library item can be listed. No repeated file reads or decoding.
+        for entry in catalogPackageFiles {
             if Task.isCancelled { return [:] }
-            guard let data = try? PatchProjectLibrary.readPackage(at: url),
-                  let summary = try? PatchPackageCodec.inspect(data),
-                  let project = try? PatchPackageCodec.decode(data, password: nil).project else { continue }
+            guard let existing = installedByID[entry.summary.packageID],
+                  existing.packageDigest == entry.digest,
+                  let project = existing.project else { continue }
             let targets = categoriesForProject(project)
-            guard !targets.isEmpty,
-                  let existing = installedByID[summary.packageID], existing.project != nil,
-                  (try? PatchProjectLibrary.readPackage(at: existing.packageURL)) == data else { continue }
+            guard !targets.isEmpty else { continue }
+            let url = entry.url
             let name = cleanPatchName(url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: " APOSTADO", with: ""))
             let row = ListedFile(sourceName: url.lastPathComponent, id: "project-\(existing.id)", name: name)
             for target in targets { rows[target, default: []].append(row) }
@@ -177,7 +179,7 @@ private struct RoyalDashboardView: View {
     // The checked state is derived from a real, restorable transaction,
     // rather than from an in-memory selection that survives failed restores.
     @State private var activationBusy = false
-    @State private var bundledImportQueue: [URL] = []
+    @State private var bundledImportQueue: [OnlineCatalogPackage] = []
     @State private var bundledImportInProgress = false
     @State private var aguardaCatalogo = false
     @State private var bundledImportPrepared = false
@@ -522,7 +524,7 @@ private struct RoyalDashboardView: View {
             if UIApplication.shared.applicationState == .active, !chave.isEmpty,
                let device = UIDevice.current.identifierForVendor?.uuidString,
                catalogRefreshPending, !recursos.carregando,
-               !patchStore.isBusy, bundledImportQueue.isEmpty {
+               !patchStore.isBusy, bundledImportQueue.isEmpty, catalogPreparationTask == nil {
                 catalogRefreshPending = false
                 recursos.deveConferirServidor = true
                 let previousRevision = recursos.revisao3105
@@ -544,30 +546,64 @@ private struct RoyalDashboardView: View {
     private func prepareBundledImports() {
         aguardaCatalogo = patchStore.isBusy
         if aguardaCatalogo { return }
-        var ids = Set<UUID>()
-        var files: [URL] = []
-        var queue: [URL] = []
-        var onlineIDs = Set<UUID>()
-        for url in recursos.pacotes3105 {
-            guard url.pathExtension.lowercased() == "3105",
-                  let data = try? PatchProjectLibrary.readPackage(at: url),
-                  let summary = try? PatchPackageCodec.inspect(data),
-                  ids.insert(summary.packageID).inserted else { continue }
-            if recursos.pacotes3105.contains(url) { onlineIDs.insert(summary.packageID) }
-            let existing = patchStore.items.first { $0.id == summary.packageID }
-            if let existing, recursos.pacotes3105.contains(url),
-               (try? PatchProjectLibrary.readPackage(at: existing.packageURL)) != data {
-                guard recursos.gerenciado(existing), DevicePatchService.latestReceipt(projectID: existing.id) == nil else {
-                    recursos.pendente()
-                    continue
-                }
-                queue.append(url)
-            } else if existing == nil {
-                queue.append(url)
+        catalogPreparationTask?.cancel()
+        let id = UUID()
+        catalogPreparationID = id
+        let sourceURLs = recursos.pacotes3105
+        let revision = recursos.revisao3105
+        let complete = recursos.catalogoCompleto
+        listLoading = true
+        let worker = Task.detached(priority: .userInitiated) {
+            var seen = Set<UUID>()
+            var packages: [OnlineCatalogPackage] = []
+            for url in sourceURLs {
+                if Task.isCancelled { return [] as [OnlineCatalogPackage] }
+                guard url.pathExtension.lowercased() == "3105",
+                      let entry = try? OnlineCatalogPackage.inspect(url),
+                      seen.insert(entry.summary.packageID).inserted else { continue }
+                packages.append(entry)
             }
-            files.append(url)
+            return packages
         }
-        if recursos.catalogoCompleto && onlineIDs.count == recursos.pacotes3105.count {
+        catalogPreparationTask = worker
+        Task { @MainActor in
+            let packages = await worker.value
+            guard catalogPreparationID == id else { return }
+            catalogPreparationTask = nil
+            guard !worker.isCancelled, ProtectedOnlineStorage.isUnlocked else { return }
+            guard revision == recursos.revisao3105, sourceURLs == recursos.pacotes3105 else {
+                prepareBundledImports()
+                return
+            }
+            guard !patchStore.isBusy else {
+                aguardaCatalogo = true
+                return
+            }
+            applyCatalogPreparation(packages, sourceCount: sourceURLs.count, complete: complete)
+        }
+    }
+
+    private func applyCatalogPreparation(_ packages: [OnlineCatalogPackage], sourceCount: Int, complete: Bool) {
+        let ids = Set(packages.map { $0.summary.packageID })
+        let installedByID = Dictionary(patchStore.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var files: [OnlineCatalogPackage] = []
+        var queue: [OnlineCatalogPackage] = []
+        for entry in packages {
+            if let existing = installedByID[entry.summary.packageID] {
+                if existing.packageDigest != entry.digest {
+                    // Keep the pre-existing protection against replacing locally edited or active data.
+                    guard recursos.gerenciado(existing), DevicePatchService.latestReceipt(projectID: existing.id) == nil else {
+                        recursos.pendente()
+                        continue
+                    }
+                    queue.append(entry)
+                }
+            } else {
+                queue.append(entry)
+            }
+            files.append(entry)
+        }
+        if complete && ids.count == sourceCount {
             var mudou = false
             for item in patchStore.items where !ids.contains(item.id) && recursos.gerenciado(item) {
                 guard DevicePatchService.latestReceipt(projectID: item.id) == nil else { recursos.pendente(); continue }
@@ -579,7 +615,9 @@ private struct RoyalDashboardView: View {
             if mudou { patchStore.reload() }
         }
         bundledImportPrepared = true
-        catalogPackageFiles = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        catalogPackageFiles = files.sorted {
+            $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
+        }
         bundledImportQueue = queue
         if !queue.isEmpty {
             listRefreshTask?.cancel()
@@ -592,23 +630,34 @@ private struct RoyalDashboardView: View {
 
     private func importNextBundledPackage() {
         guard !patchStore.isBusy, !bundledImportInProgress else { return }
-        while !bundledImportQueue.isEmpty {
-            let url = bundledImportQueue.removeFirst()
-            guard let data = try? PatchProjectLibrary.readPackage(at: url),
-                  let summary = try? PatchPackageCodec.inspect(data) else { continue }
-            guard recursos.pacotes3105.contains(url) else { continue }
-            if let item = patchStore.items.first(where: { $0.id == summary.packageID }) {
-                let previous = try? PatchProjectLibrary.readPackage(at: item.packageURL)
-                if previous == data {
-                    continue
-                }
+        guard ProtectedOnlineStorage.isUnlocked else { return }
+        let catalogURLs = Set(recursos.pacotes3105)
+        let installedByID = Dictionary(patchStore.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Ordinary online packages are processed together, but only one package
+        // is decrypted at a time. Password-protected packages keep the existing
+        // interactive import path.
+        var batch: [OnlineImportEntry] = []
+        while let next = bundledImportQueue.first {
+            if next.summary.isPasswordProtected && !batch.isEmpty { break }
+            let entry = bundledImportQueue.removeFirst()
+            guard catalogURLs.contains(entry.url) else { continue }
+            let item = installedByID[entry.summary.packageID]
+            if let item {
+                if item.packageDigest == entry.digest { continue }
                 guard recursos.gerenciado(item),
                       DevicePatchService.latestReceipt(projectID: item.id) == nil else { continue }
             }
-            bundledImportInProgress = patchStore.importPackage(
-                data: data, origin: recursos.origem(data)
-            )
-            return
+            if entry.summary.isPasswordProtected {
+                guard let bytes = try? entry.readVerified() else { continue }
+                bundledImportInProgress = patchStore.importPackage(data: bytes, origin: recursos.origem(digest: entry.digest))
+                return
+            }
+            batch.append(OnlineImportEntry(package: entry, origin: recursos.origem(digest: entry.digest),
+                                           existingURL: item?.packageURL, expectedExistingDigest: item?.packageDigest))
+        }
+        if !batch.isEmpty {
+            bundledImportInProgress = patchStore.importOnlineBatch(batch)
+            if bundledImportInProgress { return }
         }
         refreshAssetFiles()
     }
@@ -1878,9 +1927,12 @@ final class RecursosOnlineSync: ObservableObject {
     @Published private(set) var carregando = false
     private(set) var catalogoCompleto = false
     func origem(_ data: Data) -> PatchPackageOrigin {
+        origem(digest: Data(SHA256.hash(data: data)))
+    }
+    func origem(digest: Data) -> PatchPackageOrigin {
         PatchPackageOrigin(repositoryName: "KV 3105",
             repositoryURL: URL(string: "https://arquivos-api.teus7x.workers.dev/3105/catalogo")!,
-            packageIdentifier: Data(SHA256.hash(data: data)).base64EncodedString())
+            packageIdentifier: digest.base64EncodedString())
     }
     func gerenciado(_ item: PatchLibraryItem) -> Bool {
         guard !item.isAuthorCopy, let fonte = item.origin, fonte.repositoryName == "KV 3105",

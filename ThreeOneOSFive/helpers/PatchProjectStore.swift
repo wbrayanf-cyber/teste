@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct PatchStoreAlert: Identifiable {
     let id = UUID()
@@ -161,6 +162,56 @@ final class PatchProjectStore: ObservableObject {
             }
         }
         return true
+    }
+
+
+    /// Import the online catalog in one background operation, one file at a time.
+    /// The full library is decoded only once, after all eligible imports finish.
+    func importOnlineBatch(_ entries: [OnlineImportEntry]) -> Bool {
+        guard !isBusy, !entries.isEmpty else { return false }
+        isBusy = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var firstError: PatchPackageError?
+            for entry in entries {
+                guard !Task.isCancelled, ProtectedOnlineStorage.isUnlocked else { break }
+                do {
+                    try autoreleasepool {
+                        // Verify that the source has not changed since its authenticated scan.
+                        let data = try entry.package.readVerified()
+                        guard !entry.package.summary.isPasswordProtected else {
+                            throw PatchPackageError.invalidProject
+                        }
+                        if let existing = entry.existingURL {
+                            let original = try PatchProjectLibrary.readPackage(at: existing)
+                            guard let expected = entry.expectedExistingDigest,
+                                  Data(SHA256.hash(data: original)) == expected,
+                                  DevicePatchService.latestReceipt(projectID: entry.package.summary.packageID) == nil else {
+                                throw PatchPackageError.invalidProject
+                            }
+                        }
+                        let pending = try Self.persistImportedPackage(
+                            data: data, summary: entry.package.summary,
+                            existingURL: entry.existingURL, origin: entry.origin
+                        )
+                        if let _ = pending { throw PatchPackageError.invalidProject }
+                    }
+                } catch let error as PatchPackageError {
+                    if firstError == nil { firstError = error }
+                } catch {
+                    if firstError == nil { firstError = .unsupportedFormat }
+                }
+                await Task.yield()
+            }
+            let loaded = PatchProjectLibrary.load()
+            await self?.finishOnlineBatch(loaded, firstError: firstError)
+        }
+        return true
+    }
+
+    private func finishOnlineBatch(_ loaded: [PatchLibraryItem], firstError: PatchPackageError?) {
+        items = loaded
+        isBusy = false
+        if let firstError { present(firstError) }
     }
 
     func presentImportError(_ error: PatchPackageError) {

@@ -135,8 +135,46 @@ enum ProtectedOnlineStorage {
 }
 
 
+/// Lightweight in-memory catalog entry, derived from authenticated package bytes.
+struct OnlineCatalogPackage {
+    let url: URL
+    let summary: PatchPackageSummary
+    let digest: Data
+
+    static func inspect(_ url: URL) throws -> OnlineCatalogPackage {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else {
+            throw PatchPackageError.invalidProject
+        }
+        let data = try ProtectedOnlineStorage.read(url)
+        let summary = try PatchPackageCodec.inspect(data)
+        return OnlineCatalogPackage(url: url, summary: summary, digest: Data(SHA256.hash(data: data)))
+    }
+
+    func readVerified() throws -> Data {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else {
+            throw PatchPackageError.invalidProject
+        }
+        let data = try ProtectedOnlineStorage.read(url)
+        guard Data(SHA256.hash(data: data)) == digest else {
+            throw PatchPackageError.invalidProject
+        }
+        return data
+    }
+}
+
+struct OnlineImportEntry {
+    let package: OnlineCatalogPackage
+    let origin: PatchPackageOrigin
+    let existingURL: URL?
+    let expectedExistingDigest: Data?
+}
+
 struct PatchLibraryItem: Identifiable {
     let summary: PatchPackageSummary
+    /// SHA-256 of the decoded outer envelope, computed once when the library loads.
+    let packageDigest: Data
     var project: PatchProject?
     var contentKey: Data?
     var packageURL: URL
@@ -219,6 +257,7 @@ enum PatchProjectLibrary {
                 )
                 let item = PatchLibraryItem(
                     summary: summary,
+                    packageDigest: Data(SHA256.hash(data: data)),
                     project: decoded?.project,
                     contentKey: decoded?.contentKey,
                     packageURL: url,

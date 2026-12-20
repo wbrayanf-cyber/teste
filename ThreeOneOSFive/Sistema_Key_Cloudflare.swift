@@ -617,11 +617,15 @@ struct LicenseGateCloudflare<Content: View>: View {
             if needsMigration || keyChanged {
                 // No extra network calls. Rewrap the existing app-owned cache before
                 // the UI or library is allowed to load any package.
-                let migration = try await Task.detached(priority: .utility) {
-                    let changed = try ProtectedOnlineStorage.migrateDownloads()
-                    let preserved = try PatchProjectLibrary.migrateLegacyOnlinePackages()
-                    return (changed, preserved)
+                // Two independent roots, at most two concurrent migration workers.
+                // Each worker keeps only one package in memory at a time.
+                async let downloads = Task.detached(priority: .userInitiated) {
+                    try ProtectedOnlineStorage.migrateDownloads()
                 }.value
+                async let library = Task.detached(priority: .userInitiated) {
+                    try PatchProjectLibrary.migrateLegacyOnlinePackages()
+                }.value
+                let migration = try await (downloads, library)
                 guard ProtectedOnlineStorage.isUnlocked, deadline.map({ $0 > Date() }) ?? true else {
                     ProtectedOnlineStorage.lock()
                     authorized = false
