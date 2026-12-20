@@ -1,58 +1,22 @@
 import CryptoKit
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
-    @Environment(\.appLanguage) private var language
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @EnvironmentObject private var patchDraftCoordinator: PatchDraftCoordinator
     @EnvironmentObject private var patchStore: PatchProjectStore
     @EnvironmentObject private var repositoryStore: PackageRepositoryStore
-    @AppStorage(FeatureVisibility.developerModeStorageKey)
-    private var developerModeEnabled = true
-    @State private var tabNavigation: AppTabNavigationState
     @State private var showChat = false
     @State private var showSettings = false
-    @State private var showLogs = false
 
     init() {
 #if targetEnvironment(simulator)
-        let arguments = ProcessInfo.processInfo.arguments
-        let initialTab: Int
-        if arguments.contains("--simulate-new-tab") {
-            initialTab = 1
-        } else if arguments.contains("--simulate-sources-tab") {
-            initialTab = 2
-        } else if arguments.contains("--simulate-installed-tab")
-                    || arguments.contains("--simulate-patch-tab")
-                    || arguments.contains("--simulate-wallpaper-tab") {
-            initialTab = 3
-        } else if arguments.contains("--simulate-files-tab") {
-            initialTab = 4
-        } else if arguments.contains("--simulate-search-tab") {
-            initialTab = 5
-        } else {
-            initialTab = AppSection.installed.rawValue
-        }
-        _tabNavigation = State(initialValue: AppTabNavigationState(selectedTab: initialTab))
-        _showSettings = State(
-            initialValue: arguments.contains("--simulate-settings")
-        )
-#else
-        _tabNavigation = State(initialValue: AppTabNavigationState())
+        _showSettings = State(initialValue: ProcessInfo.processInfo.arguments.contains("--simulate-settings"))
 #endif
     }
 
     var body: some View {
-        Group {
-            if horizontalSizeClass == .regular {
-                regularLayout
-            } else {
-                compactLayout
-            }
-        }
+        CallProtectedDashboard()
         // Fundo natalino único, também atrás da barra de status.
         .background { TeusChristmasSky() }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -106,146 +70,17 @@ struct ContentView: View {
         }
         .tint(AppTheme.accent)
         .imageScale(.small)
-        .onChange(of: developerModeEnabled) { _ in
-            tabNavigation.reconcileSelection(with: featureVisibility)
-        }
-        .onAppear {
-            tabNavigation.reconcileSelection(with: featureVisibility)
-        }
         .fullScreenCover(isPresented: $showChat) { TeusChatView() }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .sheet(isPresented: $showLogs) { LogView() }
         .patchStorePresentation(patchStore)
         .repositoryStorePresentation(repositoryStore, patchStore: patchStore)
     }
-
-    private var compactLayout: some View {
-        CallProtectedDashboard()
-    }
-
-    private var regularLayout: some View {
-        CallProtectedDashboard()
-    }
-
-    private var featureVisibility: FeatureVisibility {
-        FeatureVisibility(developerModeEnabled: developerModeActive)
-    }
-
-    private var developerModeActive: Bool {
-#if targetEnvironment(simulator)
-        developerModeEnabled
-            || ProcessInfo.processInfo.arguments.contains("--simulate-developer-mode")
-            || ProcessInfo.processInfo.arguments.contains("--simulate-files-tab")
-#else
-        developerModeEnabled
-#endif
-    }
-
 
 }
 
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
-    @State private var localDocuments: [URL] = []
-    @State private var showLocalImporter = false
-    @State private var pendingLocalImportResult = false
     @State private var catalogRefreshPending = true
-
-    private func refreshLocalDocuments() {
-        let fm = FileManager.default
-        guard let base = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
-        let folder = base.appendingPathComponent("ImportacoesLocais", isDirectory: true)
-        localDocuments = ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])) ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
-
-    @ViewBuilder private var localDocumentsPanel: some View {
-        if !localDocuments.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Arquivos importados").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                ForEach(localDocuments, id: \.self) { url in
-                    HStack(spacing: 12) {
-                        Image(systemName: "doc.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(.white)
-                            .frame(width: 36, height: 36)
-                        Text(url.lastPathComponent)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(white: 0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(white: 0.16), lineWidth: 1))
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-    @State private var showLocalImportResult = false
-    @State private var localImportResult = ""
-
-    private func saveLocalDocuments(_ result: Result<[URL], Error>) {
-        do {
-            let urls = try result.get()
-            let fm = FileManager.default
-            let base = try fm.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            let folder = base.appendingPathComponent("ImportacoesLocais", isDirectory: true)
-            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
-            var saved = 0
-            var failed = 0
-            var errors: [String] = []
-            for url in urls {
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                        failed += 1
-                        errors.append("\(url.lastPathComponent): não é um arquivo regular.")
-                        continue
-                    }
-                    guard url.pathExtension.lowercased() == "3105" else {
-                        throw NSError(domain: "LocalImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Formato não suportado. Selecione um pacote .3105."])
-                    }
-                    var target = folder.appendingPathComponent(url.lastPathComponent)
-                    if fm.fileExists(atPath: target.path) {
-                        let stem = url.deletingPathExtension().lastPathComponent
-                        var suffix = 2
-                        repeat {
-                            target = folder.appendingPathComponent("\(stem) (\(suffix)).3105")
-                            suffix += 1
-                        } while fm.fileExists(atPath: target.path)
-                    }
-                    var coordinationError: NSError?
-                    var copyError: Error?
-                    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
-                        do { try fm.copyItem(at: readableURL, to: target) }
-                        catch { copyError = error }
-                    }
-                    if let error = coordinationError { throw error }
-                    if let error = copyError { throw error }
-                    do {
-                        let packageData = try PatchProjectLibrary.readPackage(at: target)
-                        _ = try PatchPackageCodec.inspect(packageData)
-                    } catch {
-                        try? fm.removeItem(at: target)
-                        throw NSError(domain: "LocalImport", code: 2, userInfo: [NSLocalizedDescriptionKey: "O arquivo .3105 está inválido ou corrompido: \(error.localizedDescription)"])
-                    }
-                    saved += 1
-                } catch {
-                    failed += 1
-                    errors.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                }
-            }
-            localImportResult = "Arquivos salvos: \(saved). Falhas: \(failed)."
-            if !errors.isEmpty { localImportResult += "\n" + errors.joined(separator: "\n") }
-        } catch {
-            localImportResult = error.localizedDescription
-        }
-        refreshLocalDocuments()
-        pendingLocalImportResult = true
-    }
 
     @Environment(\.licenseExpiry) private var licenseExpiry
     @Environment(\.licenseIsLifetime) private var licenseIsLifetime
@@ -258,7 +93,7 @@ private struct RoyalDashboardView: View {
     @State private var listRefreshID = UUID()
     @State private var listLoading = false
     @AppStorage("license.savedKey") private var onlineKey = ""
-    @State private var bundledHSFiles: [URL] = []
+    @State private var catalogPackageFiles: [URL] = []
     private nonisolated static func cleanPatchName(_ name: String) -> String {
         if name.lowercased() == "pers dimitri" { return "PERS - DIMITRI" }
         if name.lowercased() == "pers alok22" { return "PERS - ALOK 22" }
@@ -285,7 +120,7 @@ private struct RoyalDashboardView: View {
     }
     private nonisolated static func buildListedFiles(
         category selectedCategory: String,
-        bundledHSFiles: [URL],
+        catalogPackageFiles: [URL],
         libraryItems: [PatchLibraryItem],
         matchingAssetFiles: [URL]
     ) -> [ListedFile] {
@@ -305,16 +140,10 @@ private struct RoyalDashboardView: View {
             return targets
         }
 
-        func packageMatches(_ url: URL, project: PatchProject?, category: String) -> Bool {
-            if category == "HS" {
-                return url.lastPathComponent.uppercased().hasPrefix("HS ")
-            }
+        func packageMatches(project: PatchProject?, category: String) -> Bool {
             guard let project else { return false }
             let paths = project.rules.map(\.relativePath) + project.directories.map(\.relativePath)
             if category == "TEXTURA" { return Self.isTexturePackage(paths) }
-            if category == "APOSTADO" {
-                return paths.contains { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/compulsory/ios/gameassetbundles/cache_res.gkllyqzsx4attde55sdmrh9sjoi~3d/") }
-            }
             if category == "HOLOGRAMA" {
                 return paths.contains(where: Self.isHologramPath)
             }
@@ -325,14 +154,14 @@ private struct RoyalDashboardView: View {
         var categoryPackages: [URL] = []
         var bundledPackageIDs = Set<UUID>()
         var packageIDsByURL: [URL: UUID] = [:]
-        for url in bundledHSFiles {
+        for url in catalogPackageFiles {
             if Task.isCancelled { return [] }
             guard let data = try? PatchProjectLibrary.readPackage(at: url),
                   let summary = try? PatchPackageCodec.inspect(data) else { continue }
             bundledPackageIDs.insert(summary.packageID)
             packageIDsByURL[url] = summary.packageID
-            let project = selectedCategory == "HS" ? nil : (try? PatchPackageCodec.decode(data, password: nil).project)
-            if packageMatches(url, project: project, category: selectedCategory) {
+            let project = try? PatchPackageCodec.decode(data, password: nil).project
+            if packageMatches(project: project, category: selectedCategory) {
                 categoryPackages.append(url)
             }
         }
@@ -354,9 +183,7 @@ private struct RoyalDashboardView: View {
             guard !Task.isCancelled, let project = item.project, item.canInspectContents,
                   !bundledPackageIDs.contains(item.id),
                   gameTargets(project).contains(selectedCategory) ||
-                    (selectedCategory == "HS" && (item.packageURL.lastPathComponent.uppercased().hasPrefix("HS ") || project.name.uppercased().hasPrefix("HS "))) ||
                     (selectedCategory == "TEXTURA" && Self.isTexturePackage(project.rules.map(\.relativePath) + project.directories.map(\.relativePath))) ||
-                    (selectedCategory == "APOSTADO" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: { ("/" + $0.lowercased() + "/").contains("/documents/contentcache/compulsory/ios/gameassetbundles/cache_res.gkllyqzsx4attde55sdmrh9sjoi~3d/") })) ||
                     (selectedCategory == "HOLOGRAMA" && (project.rules.map(\.relativePath) + project.directories.map(\.relativePath)).contains(where: Self.isHologramPath)) else { return nil }
             return ListedFile(id: "project-\(item.id)", name: cleanPatchName(project.name))
         }
@@ -372,7 +199,6 @@ private struct RoyalDashboardView: View {
     }
     // The checked state is derived from a real, restorable transaction,
     // rather than from an in-memory selection that survives failed restores.
-    @State private var selectedAssetPath: String? = nil
     @State private var activationBusy = false
     @State private var pendingActivationPackageID: UUID? = nil
     @State private var bundledImportQueue: [URL] = []
@@ -395,9 +221,6 @@ private struct RoyalDashboardView: View {
             Color.clear
             ScrollView {
                 VStack(spacing: 22) {
-                    ChristmasWordmark()
-                        .frame(width: 180, height: 78)
-                        .frame(maxWidth: .infinity)
                     statusPanel
                     categoryPanel
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -408,28 +231,6 @@ private struct RoyalDashboardView: View {
                 .padding(.bottom, 112)
             }
 
-        }
-        .sheet(isPresented: $showLocalImporter, onDismiss: {
-            refreshLocalDocuments()
-            if !localDocuments.isEmpty {
-                prepareBundledImports()
-            }
-            if pendingLocalImportResult {
-                pendingLocalImportResult = false
-                showLocalImportResult = true
-            }
-        }) {
-            LocalDocumentCopyPicker { urls in
-                saveLocalDocuments(.success(urls))
-                showLocalImporter = false
-            } onCancel: {
-                showLocalImporter = false
-            }
-        }
-        .alert("Importar arquivos", isPresented: $showLocalImportResult) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(localImportResult)
         }
         .preferredColorScheme(.dark)
         .task {
@@ -442,7 +243,6 @@ private struct RoyalDashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             catalogRefreshPending = true
         }
-        .onAppear { refreshLocalDocuments() }
         .onChange(of: recursos.revisao3105) { _ in prepareBundledImports() }
         .onChange(of: patchStore.isBusy) { busy in
             if !busy && aguardaCatalogo {
@@ -473,7 +273,7 @@ private struct RoyalDashboardView: View {
             }
             activateListedFile(ListedFile(id: "project-\(imported.id)", name: imported.project?.name ?? "Patch"))
         }
-        .alert(activationMessage == "HS ATIVADO COM SUCESSO" || activationMessage == "HS DESATIVADO COM SUCESSO" ? "FEITO" : "Ativação do arquivo", isPresented: $showActivationMessage) {
+        .alert(activationMessage == "ARQUIVO ATIVADO COM SUCESSO" || activationMessage == "ARQUIVO DESATIVADO COM SUCESSO" ? "FEITO" : "Ativação do arquivo", isPresented: $showActivationMessage) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(activationMessage ?? "Não foi possível concluir a operação.")
@@ -524,94 +324,84 @@ private struct RoyalDashboardView: View {
 
     private var statusPanel: some View {
         let supportColor: Color = dispositivoSuportado ? .green : red
-        return VStack(spacing: 14) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 10) {
                 Image(systemName: "iphone.gen3")
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 23, weight: .medium))
                     .foregroundStyle(red)
                     .accessibilityHidden(true)
-                Text("Meu dispositivo")
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                Text(iphoneModelName)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.6)
+                    .layoutPriority(1)
                 Spacer(minLength: 4)
                 Button { showSupport = true } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: dispositivoSuportado ? "checkmark.circle" : "xmark.circle")
-                            .font(.system(size: 13, weight: .semibold))
-                            .accessibilityHidden(true)
-                        Text(dispositivoSuportado ? "Suportado" : "Não suportado")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(supportColor)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 7)
-                    .background(supportColor.opacity(0.12), in: Capsule())
-                    .overlay { Capsule().strokeBorder(supportColor.opacity(0.36), lineWidth: 0.8) }
-                    .contentShape(Capsule())
+                    Text(dispositivoSuportado ? "Suportado" : "Não suportado")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(supportColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(supportColor.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(dispositivoSuportado ? "Dispositivo suportado" : "Dispositivo não suportado")
             }
+
             Rectangle()
-                .fill(Color.white.opacity(0.13))
+                .fill(Color.white.opacity(0.10))
                 .frame(height: 1)
                 .accessibilityHidden(true)
 
-            HStack(alignment: .top, spacing: 8) {
-                deviceMetric("Aparelho", iphoneModelName)
-                deviceMetricSeparator
-                deviceMetric("Versão iOS", UIDevice.current.systemVersion)
-                deviceMetricSeparator
-                if licenseIsLifetime {
-                    deviceMetric("Validade", "Vitalícia", tint: .green)
-                } else if let deadline = licenseExpiry {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                        let days = seconds / 86400
-                        let hours = (seconds % 86400) / 3600
-                        let minutes = (seconds % 3600) / 60
-                        let remainder = seconds % 60
-                        let validityColor: Color = seconds <= 86400 ? red : .green
-                        deviceMetric("Validade", String(format: "%dd %02dh\n%02dm %02ds", days, hours, minutes, remainder), tint: validityColor)
+            HStack(alignment: .top, spacing: 12) {
+                deviceInfoMetric("Versão iOS", UIDevice.current.systemVersion)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Group {
+                    if licenseIsLifetime {
+                        deviceInfoMetric("Validade", "Vitalícia", tint: .green)
+                    } else if let deadline = licenseExpiry {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
+                            let validityColor: Color = seconds <= 86400 ? red : .green
+                            deviceInfoMetric(
+                                "Validade",
+                                String(format: "%dd %02dh %02dm %02ds",
+                                       seconds / 86400, (seconds % 86400) / 3600,
+                                       (seconds % 3600) / 60, seconds % 60),
+                                tint: validityColor
+                            )
+                        }
+                    } else {
+                        deviceInfoMetric("Validade", "—")
                     }
-                } else {
-                    deviceMetric("Validade", "—")
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(16)
-        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(outline, lineWidth: 1.2))
+        .padding(15)
+        .background(Color.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(Color(red: 0.22, green: 0.12, blue: 0.13), lineWidth: 1)
+        }
     }
 
-    private var deviceMetricSeparator: some View {
-        Rectangle()
-            .fill(Color.white.opacity(0.13))
-            .frame(width: 1, height: 43)
-            .accessibilityHidden(true)
-    }
-
-    private func deviceMetric(_ label: String, _ value: String, tint: Color = .white) -> some View {
-        VStack(spacing: 5) {
+    private func deviceInfoMetric(_ label: String, _ value: String, tint: Color = .white) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(Color(white: 0.72))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color(white: 0.63))
             Text(value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(tint)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.72)
-                .frame(minHeight: 33, alignment: .top)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
         }
-        .frame(maxWidth: .infinity, alignment: .top)
         .accessibilityElement(children: .combine)
     }
 
@@ -747,9 +537,7 @@ private struct RoyalDashboardView: View {
         .onAppear { refreshAssetFiles() }
     }
 
-    // Load the HS VIPS files shipped inside the app into the patch library.
-    // They are imported only when not already present; activation remains a
-    // separate user action and only reports success after a real apply.
+    // Process catalog notifications without reloading an unchanged package list.
     @MainActor
     private func sincronizacaoAutomatica() async {
         // O WebSocket é gerenciado pelo gate de licença.
@@ -829,7 +617,7 @@ private struct RoyalDashboardView: View {
             if mudou { patchStore.reload() }
         }
         bundledImportPrepared = true
-        bundledHSFiles = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        catalogPackageFiles = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         bundledImportQueue = queue
         if !queue.isEmpty {
             listRefreshTask?.cancel()
@@ -883,11 +671,10 @@ private struct RoyalDashboardView: View {
             do {
                 try DevicePatchService.restore(receipt: receipt)
                 await MainActor.run {
-                    selectedAssetPath = nil
                     activationBusy = false
                     patchStore.reload()
                     refreshAssetFiles()
-                    activationMessage = "HS DESATIVADO COM SUCESSO"
+                    activationMessage = "ARQUIVO DESATIVADO COM SUCESSO"
                     showActivationMessage = true
                 }
             } catch {
@@ -949,11 +736,10 @@ private struct RoyalDashboardView: View {
                     : baseProject
                 _ = try DevicePatchService.apply(project: project)
                 await MainActor.run {
-                    selectedAssetPath = file.id
                     activationBusy = false
                     patchStore.reload()
                     refreshAssetFiles()
-                    activationMessage = "HS ATIVADO COM SUCESSO"
+                    activationMessage = "ARQUIVO ATIVADO COM SUCESSO"
                     showActivationMessage = true
                 }
             } catch {
@@ -1010,14 +796,14 @@ private struct RoyalDashboardView: View {
         guard bundledImportPrepared else { return }
         listRefreshTask?.cancel()
         let category = selectedCategory
-        let packages = bundledHSFiles
+        let packages = catalogPackageFiles
         let items = patchStore.items
         let refreshID = UUID()
         listRefreshID = refreshID
         listLoading = true
         let worker = Task.detached(priority: .utility) {
             let matches = Self.scanAssetFiles(category: category)
-            return Self.buildListedFiles(category: category, bundledHSFiles: packages,
+            return Self.buildListedFiles(category: category, catalogPackageFiles: packages,
                                          libraryItems: items, matchingAssetFiles: matches)
         }
         listRefreshTask = worker
@@ -1043,7 +829,7 @@ private struct RoyalDashboardView: View {
         for case let url as URL in enumerator {
             if Task.isCancelled { return [] }
             guard url.pathExtension.lowercased() == "3105",
-                  ((selectedCategory == "TEXTURA" || selectedCategory == "HOLOGRAMA") ? Self.localTextureOrHologramCategory(url) == selectedCategory : selectedCategory == "APOSTADO" ? (url.deletingLastPathComponent().path + "/").contains("/Documents/contentcache/Compulsory/ios/gameassetbundles/cache_res.GkLlYqzsX4AtTdE55sDMRh9sJOI~3D/") : url.deletingLastPathComponent().pathComponents.contains(where: { component in
+                  ((selectedCategory == "TEXTURA" || selectedCategory == "HOLOGRAMA") ? Self.localTextureOrHologramCategory(url) == selectedCategory : url.deletingLastPathComponent().pathComponents.contains(where: { component in
                       let name = component.lowercased()
                       return name == "assetindexer.\(assetId.lowercased())"
                   })),
@@ -2753,36 +2539,5 @@ private struct CatalogSkinIcon: View {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
             }
         }.accessibilityHidden(true)
-    }
-}
-
-
-// Native document picker returns temporary copies owned by this app.
-private struct LocalDocumentCopyPicker: UIViewControllerRepresentable {
-    let onPick: ([URL]) -> Void
-    let onCancel: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data, .item], asCopy: true)
-        picker.allowsMultipleSelection = true
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {
-        context.coordinator.parent = self
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        var parent: LocalDocumentCopyPicker
-        init(_ parent: LocalDocumentCopyPicker) { self.parent = parent }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            parent.onPick(urls)
-        }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            parent.onCancel()
-        }
     }
 }
