@@ -267,7 +267,7 @@ private struct RoyalDashboardView: View {
             pendingActivationPackageID = nil
             guard let imported = patchStore.items.first(where: { $0.id == packageID && $0.project != nil }) else {
                 activationBusy = false
-                activationMessage = "Não foi possível importar este arquivo .3105. Confira o erro apresentado pela biblioteca de patches."
+                activationMessage = "Não foi possível importar este arquivo .3105. Confira a mensagem de erro da biblioteca de arquivos."
                 showActivationMessage = true
                 return
             }
@@ -324,18 +324,27 @@ private struct RoyalDashboardView: View {
 
     private var statusPanel: some View {
         let supportColor: Color = dispositivoSuportado ? .green : red
-        return VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 11) {
                 Image(systemName: "iphone.gen3")
-                    .font(.system(size: 23, weight: .medium))
+                    .font(.system(size: 25, weight: .medium))
                     .foregroundStyle(red)
+                    .frame(width: 47, height: 47)
+                    .background(Color(red: 0.16, green: 0.025, blue: 0.035),
+                                in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityHidden(true)
-                Text(iphoneModelName)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .layoutPriority(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Meu dispositivo")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color(white: 0.65))
+                    Text(iphoneModelName)
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+                .layoutPriority(1)
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 4)
                 Button { showSupport = true } label: {
                     Text(dispositivoSuportado ? "Suportado" : "Não suportado")
@@ -356,30 +365,25 @@ private struct RoyalDashboardView: View {
                 .frame(height: 1)
                 .accessibilityHidden(true)
 
-            HStack(alignment: .top, spacing: 12) {
-                deviceInfoMetric("Versão iOS", UIDevice.current.systemVersion)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            deviceInfoRow("gearshape", "Versão iOS", UIDevice.current.systemVersion,
+                          iconColor: Color(white: 0.72), valueColor: .white)
 
-                Group {
-                    if licenseIsLifetime {
-                        deviceInfoMetric("Validade", "Vitalícia", tint: .green)
-                    } else if let deadline = licenseExpiry {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                            let validityColor: Color = seconds <= 86400 ? red : .green
-                            deviceInfoMetric(
-                                "Validade",
-                                String(format: "%dd %02dh %02dm %02ds",
-                                       seconds / 86400, (seconds % 86400) / 3600,
-                                       (seconds % 3600) / 60, seconds % 60),
-                                tint: validityColor
-                            )
-                        }
-                    } else {
-                        deviceInfoMetric("Validade", "—")
-                    }
+            if licenseIsLifetime {
+                deviceInfoRow("key.fill", "Validade", "Vitalícia",
+                              iconColor: .green, valueColor: .green)
+            } else if let deadline = licenseExpiry {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
+                    let validityColor: Color = seconds <= 86400 ? red : .green
+                    let remaining = String(format: "%dd %02dh %02dm %02ds",
+                                           seconds / 86400, (seconds % 86400) / 3600,
+                                           (seconds % 3600) / 60, seconds % 60)
+                    deviceInfoRow("key.fill", "Validade", remaining,
+                                  iconColor: .green, valueColor: validityColor)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                deviceInfoRow("key.fill", "Validade", "—",
+                              iconColor: .green, valueColor: Color(white: 0.65))
             }
         }
         .padding(15)
@@ -390,17 +394,26 @@ private struct RoyalDashboardView: View {
         }
     }
 
-    private func deviceInfoMetric(_ label: String, _ value: String, tint: Color = .white) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+    private func deviceInfoRow(_ symbol: String, _ label: String, _ value: String,
+                               iconColor: Color, valueColor: Color) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(iconColor)
+                .frame(width: 22)
+                .accessibilityHidden(true)
             Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color(white: 0.63))
-            Text(value)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(tint)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(white: 0.72))
                 .lineLimit(1)
-                .minimumScaleFactor(0.65)
+            Spacer(minLength: 6)
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(valueColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -432,11 +445,7 @@ private struct RoyalDashboardView: View {
             }
             if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
-                    Capsule()
-                        .fill(red)
-                        .frame(width: 4, height: 46)
-                        .accessibilityHidden(true)
-                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar, baixe as skins dos personagens escolhidos." : "Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
+                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -454,7 +463,7 @@ private struct RoyalDashboardView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
                 } else if listedFiles.isEmpty {
-                    Text("Nenhum arquivo .3105 disponível para \(selectedCategory).")
+                    Text("Nenhum arquivo disponível na aba \(selectedCategory).")
                         .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
@@ -481,7 +490,7 @@ private struct RoyalDashboardView: View {
                                             .minimumScaleFactor(0.8)
                                             .multilineTextAlignment(.leading)
                                             .frame(maxWidth: .infinity, alignment: .leading)
-                                        Text(selectedCategory == "TEXTURA" ? "SKIN / TEXTURAS" : selectedCategory)
+                                        Text(selectedCategory == "TEXTURA" ? "TEXTURAS" : selectedCategory)
                                             .font(.system(size: 9, weight: .heavy, design: .rounded))
                                             .tracking(2)
                                             .foregroundStyle(red)
@@ -522,7 +531,7 @@ private struct RoyalDashboardView: View {
                     }
                 }
             } else {
-                Text("Nenhum patch nesta categoria.")
+                Text("Nenhum arquivo nesta categoria.")
                     .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
             }
@@ -717,14 +726,14 @@ private struct RoyalDashboardView: View {
                 activationBusy = true
                 patchStore.importPackage(at: sourceURL)
             } catch {
-                activationMessage = "Arquivo inválido ou não suportado: \(error.localizedDescription)"
+                activationMessage = "Arquivo inválido ou incompatível: \(error.localizedDescription)"
                 showActivationMessage = true
             }
             return
         }
         guard let item = patchStore.items.first(where: { "project-\($0.id)" == file.id }),
               let baseProject = item.project else {
-            activationMessage = "O patch ainda não está disponível na biblioteca."
+            activationMessage = "O arquivo ainda não está disponível na biblioteca."
             showActivationMessage = true
             return
         }
@@ -745,7 +754,7 @@ private struct RoyalDashboardView: View {
             } catch {
                 await MainActor.run {
                     activationBusy = false
-                    activationMessage = "Não foi possível aplicar o patch: \(error.localizedDescription)"
+                    activationMessage = "Não foi possível ativar o arquivo: \(error.localizedDescription)"
                     showActivationMessage = true
                 }
             }
@@ -2000,7 +2009,7 @@ final class RecursosOnlineSync: ObservableObject {
         return fonte == origem(data)
     }
     func pendente() {
-        let aviso = "Arquivo ativo ou local preservado. Desative os ativos e toque em Atualizar."
+        let aviso = "Os arquivos ativos ou locais foram preservados. Desative os arquivos ativos e toque em Atualizar."
         if erro != aviso { erro = aviso }
     }
     var deveConferirServidor = false
@@ -2183,7 +2192,7 @@ final class RecursosOnlineSync: ObservableObject {
             }
             if items.isEmpty {
                 guard try await confirmarVazio(projeto, key: key, device: device) else {
-                    erro = "Catálogo vazio ainda não confirmado pelo painel. Tente atualizar novamente."
+                    erro = "O painel ainda não confirmou que o catálogo está vazio. Tente atualizar novamente."
                     return
                 }
             }
@@ -2261,12 +2270,12 @@ final class RecursosOnlineSync: ObservableObject {
             }
             try Task.checkCancellation()
             guard falhas.isEmpty else {
-                erro = "Catálogo anterior mantido. Falha em " + falhas.joined(separator: ", ")
+                erro = "O catálogo anterior foi mantido. Falha nos arquivos: " + falhas.joined(separator: ", ")
                 return
             }
             let pacotes = baixados.filter { ($0 as NSString).pathExtension.lowercased() == "3105" }
             guard items.isEmpty || !pacotes.isEmpty else {
-                erro = "O catálogo não trouxe pacotes .3105 válidos. Os arquivos atuais foram mantidos."
+                erro = "O catálogo não contém arquivos .3105 válidos. Os arquivos atuais foram mantidos."
                 return
             }
             var ids = Set<UUID>()
@@ -2274,7 +2283,7 @@ final class RecursosOnlineSync: ObservableObject {
                 let bytes = try PatchProjectLibrary.readPackage(at: temporaria.appendingPathComponent(nome))
                 let id = try PatchPackageCodec.inspect(bytes).packageID
                 guard ids.insert(id).inserted else {
-                    erro = "Há dois pacotes com o mesmo identificador. Catálogo anterior mantido."
+                    erro = "Há dois arquivos com o mesmo identificador. O catálogo anterior foi mantido."
                     return
                 }
             }
@@ -2315,13 +2324,13 @@ private struct BotaoAtualizar3105: View {
             Task { @MainActor in
                 guard !sync.carregando else { return }
                 guard !key.isEmpty, let device = UIDevice.current.identifierForVendor?.uuidString else {
-                    mensagem = "Valide sua key antes de atualizar."
+                    mensagem = "Valide sua chave antes de atualizar."
                     mostrarAviso = true
                     return
                 }
                 await sync.atualizar(projeto: "3105", key: key, device: device, manual: true)
                 mensagem = sync.erro.isEmpty
-                    ? "Pacotes válidos encontrados: \(sync.pacotes3105.count)"
+                    ? "Arquivos válidos encontrados: \(sync.pacotes3105.count)"
                     : sync.erro
                 mostrarAviso = true
             }
