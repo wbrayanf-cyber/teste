@@ -48,8 +48,6 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var key = ""
     @State private var authorized = false
     @State private var syncSessionTag: String?
-    @State private var syncConnectionReady = false
-    @State private var syncTransportConfirmed = false
     @State private var licenseGeneration = UUID()
     @State private var syncValidationPending = false
     @State private var syncValidationTask: Task<Void, Never>?
@@ -186,7 +184,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     var body: some View {
         Group {
-            if authorized && syncConnectionReady, let update = availableUpdate,
+            if authorized, let update = availableUpdate,
                update.required || dismissedUpdateVersion != versionKey(update.version) {
                 // Apresente o aviso como a tela raiz, e não como uma camada
                 // sobre o dashboard. Nenhuma navegação do dashboard pode
@@ -194,15 +192,6 @@ struct LicenseGateCloudflare<Content: View>: View {
                 updateNotice(update)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("ipaUpdateNotice")
-            } else if authorized && !syncConnectionReady {
-                VStack(spacing: 12) {
-                    ProgressView().tint(.white)
-                    Text("Conectando ao servidor…")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.8))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background { TeusChristmasSky() }
-                .preferredColorScheme(.dark)
             } else if authorized {
                 content()
                     .environment(\.licenseExpiry, expiryDate)
@@ -248,10 +237,6 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
         }
         .onChange(of: scenePhase) { phase in
-            if phase != .active {
-                syncConnectionReady = false
-                syncTransportConfirmed = false
-            }
             if phase == .active {
                 Task {
                     if authorized && !busy {
@@ -277,11 +262,11 @@ struct LicenseGateCloudflare<Content: View>: View {
         let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
         var delay: UInt64 = 2
         var connectedOnce = false
+        var outageStarted: Date? = Date()
+        var outageRevalidated = false
         let expectedTag = syncSessionTag
 
         while authorized && scenePhase == .active && !Task.isCancelled && syncSessionTag == expectedTag {
-            syncConnectionReady = false
-            syncTransportConfirmed = false
             var request = URLRequest(url: endpoint, timeoutInterval: 20)
             if let expectedTag { request.setValue(expectedTag, forHTTPHeaderField: "x-sync-session") }
             let socket = URLSession.shared.webSocketTask(with: request)
@@ -333,23 +318,19 @@ struct LicenseGateCloudflare<Content: View>: View {
                             }
                             guard !link.ready else { continue }
                             link.ready = true
-                            syncTransportConfirmed = true
+                            outageStarted = nil
+                            outageRevalidated = false
                             delay = 2
                             if connectedOnce {
-                                RecursosOnlineSync.shared.deveConferirServidor = true
+                                NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
                             }
                             // Validate once after each confirmed subscription to
                             // catch changes that happened before or during reconnection.
                             queueSyncValidation()
                             connectedOnce = true
-                            // The validation task unlocks the screen after checking the server.
-                            // On an uninterrupted connection, regular events need no extra polling.
+                            // The current UI stays mounted during connection setup.
                         case "catalog_changed":
-                            if syncConnectionReady {
-                                NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
-                            } else {
-                                RecursosOnlineSync.shared.deveConferirServidor = true
-                            }
+                            NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
                         case "app_update_changed":
                             await refreshStats()
                         case "license_changed":
@@ -366,18 +347,45 @@ struct LicenseGateCloudflare<Content: View>: View {
                     socket.cancel(with: .goingAway, reason: nil)
                 })
             } catch {
-                if !Task.isCancelled { log("WebSocket 3105: reconectando") }
+                if !Task.isCancelled { log("WebSocket 3105: reconectando (\(error.localizedDescription))") }
             }
             watchdog.cancel()
             socket.cancel(with: .goingAway, reason: nil)
             guard !Task.isCancelled, authorized, scenePhase == .active,
                   syncSessionTag == expectedTag else { return }
-            syncConnectionReady = false
-            syncTransportConfirmed = false
+            // Check once when a new outage is detected, not on each retry.
+            // Keep the normal dashboard visible while trying to reconnect.
+            if outageStarted == nil { outageStarted = Date() }
+            if !outageRevalidated {
+                outageRevalidated = true
+                queueSyncValidation()
+            }
+            // Fail closed after a prolonged outage without showing a loading page.
+            // This is a local timeout, not repeated HTTP validation.
+            if let began = outageStarted, Date().timeIntervalSince(began) >= 60 {
+                suspendUnavailableSync()
+                return
+            }
             do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) }
             catch { return }
-            delay = min(delay * 2, 60)
+            delay = min(delay * 2, 15)
         }
+    }
+
+    @MainActor
+    private func suspendUnavailableSync() {
+        guard authorized else { return }
+        licenseGeneration = UUID()
+        syncValidationPending = false
+        syncValidationTaskID = UUID()
+        syncValidationTask?.cancel()
+        syncValidationTask = nil
+        ProtectedOnlineStorage.lock()
+        authorized = false
+        expiryDate = nil
+        syncSessionTag = nil
+        motivoLogin = "network"
+        message = "Conexão em tempo real indisponível. Tente entrar novamente."
     }
 
     private func updateNotice(_ update: AppUpdate) -> some View {
@@ -564,9 +572,6 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
                 syncValidationPending = false
                 await validate(savedKey)
-                if syncValidationTaskID == id && authorized && syncTransportConfirmed && !syncValidationPending && !Task.isCancelled && scenePhase == .active {
-                    syncConnectionReady = true
-                }
             }
         }
     }
@@ -590,8 +595,6 @@ struct LicenseGateCloudflare<Content: View>: View {
         authorized = false
         expiryDate = nil
         syncSessionTag = nil
-        syncConnectionReady = false
-        syncTransportConfirmed = false
         savedKey = ""
         motivoLogin = reason
         switch reason {
@@ -774,14 +777,12 @@ struct LicenseGateCloudflare<Content: View>: View {
                   tag.utf8.allSatisfy({ ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) ||
                     ($0 >= 48 && $0 <= 57) || $0 == 45 || $0 == 95 }) else {
                 ProtectedOnlineStorage.lock()
-                syncConnectionReady = false
                 syncSessionTag = nil
                 authorized = false
                 expiryDate = nil
                 message = "Sincronização de chaves indisponível. Atualize o servidor."
                 return
             }
-            if syncSessionTag != tag || !authorized { syncConnectionReady = false }
             syncSessionTag = tag
             if let count = result.activeUsers, count >= 0 { activeUsersText = String(count) }
             expiryDate = deadline
