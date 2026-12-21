@@ -48,6 +48,8 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var key = ""
     @State private var authorized = false
     @State private var syncSessionTag: String?
+    @State private var syncConnectionReady = false
+    @State private var syncTransportConfirmed = false
     @State private var licenseGeneration = UUID()
     @State private var syncValidationPending = false
     @State private var syncValidationTask: Task<Void, Never>?
@@ -184,7 +186,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     var body: some View {
         Group {
-            if authorized, let update = availableUpdate,
+            if authorized && syncConnectionReady, let update = availableUpdate,
                update.required || dismissedUpdateVersion != versionKey(update.version) {
                 // Apresente o aviso como a tela raiz, e não como uma camada
                 // sobre o dashboard. Nenhuma navegação do dashboard pode
@@ -192,6 +194,15 @@ struct LicenseGateCloudflare<Content: View>: View {
                 updateNotice(update)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("ipaUpdateNotice")
+            } else if authorized && !syncConnectionReady {
+                VStack(spacing: 12) {
+                    ProgressView().tint(.white)
+                    Text("Conectando ao servidor…")
+                        .font(.footnote).foregroundStyle(.white.opacity(0.8))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { TeusChristmasSky() }
+                .preferredColorScheme(.dark)
             } else if authorized {
                 content()
                     .environment(\.licenseExpiry, expiryDate)
@@ -213,8 +224,8 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
         // Uma única conexão para arquivos e avisos de nova versão.
         // Continua ativa mesmo se o dashboard for substituído pelo aviso.
-        .task(id: authorized && scenePhase == .active) {
-            guard authorized, scenePhase == .active else { return }
+        .task(id: authorized && scenePhase == .active ? syncSessionTag : nil) {
+            guard authorized, scenePhase == .active, syncSessionTag != nil else { return }
             await monitorSyncEvents()
         }
         .task(id: expiryDate) {
@@ -237,6 +248,10 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
         }
         .onChange(of: scenePhase) { phase in
+            if phase != .active {
+                syncConnectionReady = false
+                syncTransportConfirmed = false
+            }
             if phase == .active {
                 Task {
                     if authorized && !busy {
@@ -250,54 +265,92 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 
 
+    // Local connection state never needs periodic HTTP validation.
+    @MainActor
+    private final class SyncLinkState {
+        var ready = false
+        var pong = Date.distantPast
+    }
+
     @MainActor
     private func monitorSyncEvents() async {
         let endpoint = URL(string: "wss://sync-3105.teus7x.workers.dev/ws")!
         var delay: UInt64 = 2
         var connectedOnce = false
+        let expectedTag = syncSessionTag
 
-        while authorized && scenePhase == .active && !Task.isCancelled {
-            var request = URLRequest(url: endpoint)
-            if let syncSessionTag { request.setValue(syncSessionTag, forHTTPHeaderField: "x-sync-session") }
+        while authorized && scenePhase == .active && !Task.isCancelled && syncSessionTag == expectedTag {
+            syncConnectionReady = false
+            syncTransportConfirmed = false
+            var request = URLRequest(url: endpoint, timeoutInterval: 20)
+            if let expectedTag { request.setValue(expectedTag, forHTTPHeaderField: "x-sync-session") }
             let socket = URLSession.shared.webSocketTask(with: request)
+            let link = SyncLinkState()
             socket.resume()
+
+            // A local timeout and a small WebSocket heartbeat, never a request
+            // to validate the license or reload files every 30 seconds.
+            let watchdog = Task { @MainActor in
+                do {
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    guard link.ready else { socket.cancel(with: .goingAway, reason: nil); return }
+                    while !Task.isCancelled {
+                        let sent = Date()
+                        try await socket.send(.string("ping"))
+                        try await Task.sleep(nanoseconds: 15_000_000_000)
+                        guard link.pong >= sent else {
+                            socket.cancel(with: .goingAway, reason: nil)
+                            return
+                        }
+                        try await Task.sleep(nanoseconds: 30_000_000_000)
+                    }
+                } catch {
+                    if !Task.isCancelled { socket.cancel(with: .goingAway, reason: nil) }
+                }
+            }
             do {
                 try await withTaskCancellationHandler(operation: {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                        socket.sendPing { error in
-                            if let error = error { continuation.resume(throwing: error) }
-                            else { continuation.resume() }
-                        }
-                    }
-                    guard !Task.isCancelled else { return }
-                    delay = 2
-                    if connectedOnce {
-                        // Após uma perda de conexão, confira alterações perdidas uma vez.
-                        NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
-                    }
-                    // One validation on a successful connection closes the gap
-                    // between login and subscription, and catches missed events
-                    // after reconnecting. No recurring timer is involved.
-                    if connectedOnce || syncSessionTag != nil { queueSyncValidation() }
-                    connectedOnce = true
-
                     while !Task.isCancelled {
                         let message = try await socket.receive()
-                        guard !Task.isCancelled else { return }
+                        guard !Task.isCancelled, authorized,
+                              syncSessionTag == expectedTag else { return }
                         let data: Data
                         switch message {
-                        case .string(let value): data = Data(value.utf8)
+                        case .string(let value):
+                            if value == "pong" { link.pong = Date(); continue }
+                            data = Data(value.utf8)
                         case .data(let value): data = value
                         @unknown default: continue
                         }
                         guard let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                               let type = event["type"] as? String else { continue }
                         switch type {
+                        case "sync_ready":
+                            guard event["licenseSubscribed"] as? Bool == true else {
+                                socket.cancel(with: .goingAway, reason: nil)
+                                return
+                            }
+                            guard !link.ready else { continue }
+                            link.ready = true
+                            syncTransportConfirmed = true
+                            delay = 2
+                            if connectedOnce {
+                                RecursosOnlineSync.shared.deveConferirServidor = true
+                            }
+                            // Validate once after each confirmed subscription to
+                            // catch changes that happened before or during reconnection.
+                            queueSyncValidation()
+                            connectedOnce = true
+                            // The validation task unlocks the screen after checking the server.
+                            // On an uninterrupted connection, regular events need no extra polling.
                         case "catalog_changed":
-                            NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
+                            if syncConnectionReady {
+                                NotificationCenter.default.post(name: .sync3105CatalogChanged, object: nil)
+                            } else {
+                                RecursosOnlineSync.shared.deveConferirServidor = true
+                            }
                         case "app_update_changed":
-                            // Nenhum link ou credencial passa pelo WebSocket.
-                            // Busque a publicação autenticada apenas quando houver evento.
                             await refreshStats()
                         case "license_changed":
                             guard let reason = event["reason"] as? String else { continue }
@@ -315,8 +368,12 @@ struct LicenseGateCloudflare<Content: View>: View {
             } catch {
                 if !Task.isCancelled { log("WebSocket 3105: reconectando") }
             }
+            watchdog.cancel()
             socket.cancel(with: .goingAway, reason: nil)
-            guard !Task.isCancelled, authorized, scenePhase == .active else { return }
+            guard !Task.isCancelled, authorized, scenePhase == .active,
+                  syncSessionTag == expectedTag else { return }
+            syncConnectionReady = false
+            syncTransportConfirmed = false
             do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) }
             catch { return }
             delay = min(delay * 2, 60)
@@ -507,6 +564,9 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
                 syncValidationPending = false
                 await validate(savedKey)
+                if syncValidationTaskID == id && authorized && syncTransportConfirmed && !syncValidationPending && !Task.isCancelled && scenePhase == .active {
+                    syncConnectionReady = true
+                }
             }
         }
     }
@@ -530,6 +590,8 @@ struct LicenseGateCloudflare<Content: View>: View {
         authorized = false
         expiryDate = nil
         syncSessionTag = nil
+        syncConnectionReady = false
+        syncTransportConfirmed = false
         savedKey = ""
         motivoLogin = reason
         switch reason {
@@ -708,8 +770,19 @@ struct LicenseGateCloudflare<Content: View>: View {
             let acessoAnterior = authorized && availableUpdate?.required != true
             checkUpdate(data)
             let primeiraValidacao = !acessoAnterior && availableUpdate?.required != true
-            if let tag = result.syncSessionTag, tag.count == 43 { syncSessionTag = tag }
-            else { syncSessionTag = nil }
+            guard let tag = result.syncSessionTag, tag.count == 43,
+                  tag.utf8.allSatisfy({ ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) ||
+                    ($0 >= 48 && $0 <= 57) || $0 == 45 || $0 == 95 }) else {
+                ProtectedOnlineStorage.lock()
+                syncConnectionReady = false
+                syncSessionTag = nil
+                authorized = false
+                expiryDate = nil
+                message = "Sincronização de chaves indisponível. Atualize o servidor."
+                return
+            }
+            if syncSessionTag != tag || !authorized { syncConnectionReady = false }
+            syncSessionTag = tag
             if let count = result.activeUsers, count >= 0 { activeUsersText = String(count) }
             expiryDate = deadline
             savedKey = value
