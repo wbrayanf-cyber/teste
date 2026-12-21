@@ -854,6 +854,11 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
     private var expiry: Double = 0
     private var socket: URLSessionWebSocketTask?
     private var listener: Task<Void, Never>?
+    private var connectionDeadline: Task<Void, Never>?
+    private var nextSocketAttempt = Date.distantPast
+    private var socketRetryDelay: Double = 3
+    private let connectionWarning = "Reconectando às mensagens em tempo real…"
+    private var initialHistoryError: String?
     private var refreshOwner: UUID?
     private var refreshPending = false
     private var messageRevision = UUID()
@@ -892,22 +897,39 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         stopped = false; credentials = ["key":key,"device":device]; busy = true; error = ""
         defer { if generation == id { stop() } }
         guard !key.isEmpty, !device.isEmpty else { error = "Entre com uma Key válida antes de abrir o chat."; return }
+        var sessionRetryDelay: UInt64 = 5
         while !Task.isCancelled && !stopped && generation == id {
             do {
                 if token.isEmpty || expiry - Date().timeIntervalSince1970 * 1000 < 60000 {
                     disconnect(); try await authenticate()
+                    sessionRetryDelay = 5
+                    // Load the history independently of the socket handshake.
+                    // A temporarily unavailable socket must not hide the chat.
+                    if profile != nil {
+                        do { try await refresh() }
+                        catch is CancellationError { throw CancellationError() }
+                        catch {
+                            try checkCurrent(id)
+                            initialHistoryError = error.localizedDescription
+                            self.error = error.localizedDescription
+                        }
+                    }
+                    try checkCurrent(id)
+                    nextSocketAttempt = .distantPast
+                    socketRetryDelay = 3
                 }
                 try checkCurrent(id)
                 busy = false
-                if profile != nil, socket == nil { connect() }
-                // Local reconnection/expiry check. Chat data is requested only
-                // on a successful connection or a WebSocket message.
+                if profile != nil, socket == nil, Date() >= nextSocketAttempt { connect() }
+                // This is a local retry/expiry check, not an HTTP polling loop.
                 try await Task.sleep(nanoseconds: 3_000_000_000)
             } catch is CancellationError { return }
             catch {
                 guard !Task.isCancelled, generation == id, !stopped else { return }
                 self.error = error.localizedDescription; busy = false; disconnect(); token = ""; ready = false
-                do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
+                let delay = sessionRetryDelay
+                sessionRetryDelay = min(sessionRetryDelay * 2, 60)
+                do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
             }
         }
     }
@@ -927,6 +949,8 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
             guard refreshOwner == owner, revision == profileRevision, !profileSaving else { return }
             if msgRevision == messageRevision {
                 messages = s.messages; acceptPin(s.pin); online = s.online; profile = s.me; avatars = s.avatars ?? [:]
+                if let initialHistoryError, error == initialHistoryError { error = "" }
+                initialHistoryError = nil
             } else { refreshPending = true }
         } while refreshPending
     }
@@ -943,7 +967,10 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
             profile = result.me
             avatars[result.me.id] = result.me.avatar
             profileRevision = UUID(); profileSaving = false; refreshOwner = nil
-            if socket == nil { connect() }
+            if socket == nil {
+                nextSocketAttempt = .distantPast
+                connect()
+            }
             try? await refresh()
             return true
         } catch { if generation == id && !stopped { self.error = error.localizedDescription }; return false }
@@ -1027,34 +1054,57 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         var parts = URLComponents(url: base.appendingPathComponent("ws"), resolvingAgainstBaseURL: false)!
         parts.scheme = "wss"
         guard let url = parts.url else { return }
-        var req = URLRequest(url: url); req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let ws = URLSession.shared.webSocketTask(with: req); socket = ws; ws.resume()
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let ws = URLSession.shared.webSocketTask(with: req)
+        socket = ws
+        ws.resume()
+
+        // The chat Worker broadcasts "changed" immediately upon acceptance.
+        // Do not block the receive loop on a separate ping/pong exchange.
+        connectionDeadline = Task { [weak self] in
+            do { try await Task.sleep(nanoseconds: 15_000_000_000) }
+            catch { return }
+            guard let self, self.socket === ws, !self.connected, !self.stopped else { return }
+            self.socketFailed(ws)
+        }
         listener = Task { [weak self] in
             do {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    ws.sendPing { error in
-                        if let error { continuation.resume(throwing: error) }
-                        else { continuation.resume() }
-                    }
-                }
-                guard let self, self.socket === ws, !self.stopped, !Task.isCancelled else { return }
-                self.connected = true
-                try await self.refresh()
                 while !Task.isCancelled {
                     _ = try await ws.receive()
-                    guard self.socket === ws, !self.stopped else { return }
+                    guard let self, self.socket === ws, !self.stopped, !Task.isCancelled else { return }
+                    self.connectionDeadline?.cancel()
+                    self.connectionDeadline = nil
+                    self.connected = true
+                    self.socketRetryDelay = 3
+                    if self.error == self.connectionWarning { self.error = "" }
+                    // Refresh on the initial event and later notifications.
+                    // A transient history error reconnects to recover missed events.
                     try await self.refresh()
                 }
             } catch {
-                guard let self, self.socket === ws else { return }
-                ws.cancel(with: .goingAway, reason: nil)
-                self.socket = nil; self.listener = nil; self.connected = false
+                guard let self, self.socket === ws, !self.stopped, !Task.isCancelled else { return }
+                self.socketFailed(ws)
             }
         }
     }
-    private func disconnect() { listener?.cancel(); listener = nil; socket?.cancel(with: .goingAway, reason: nil); socket = nil; connected = false }
+    private func socketFailed(_ ws: URLSessionWebSocketTask) {
+        guard socket === ws, !stopped else { return }
+        disconnect()
+        nextSocketAttempt = Date().addingTimeInterval(socketRetryDelay)
+        socketRetryDelay = min(socketRetryDelay * 2, 60)
+        if error.isEmpty { error = connectionWarning }
+    }
+    private func disconnect() {
+        connectionDeadline?.cancel(); connectionDeadline = nil
+        let task = listener; listener = nil
+        let ws = socket; socket = nil; connected = false
+        task?.cancel()
+        ws?.cancel(with: .goingAway, reason: nil)
+    }
     func stop() {
         generation = UUID(); stopped = true; disconnect()
+        nextSocketAttempt = .distantPast; socketRetryDelay = 3; initialHistoryError = nil
         token = ""; expiry = 0; credentials = [:]; ready = false; busy = false; refreshOwner = nil; refreshPending = false; messageRevision = UUID(); profileSaving = false; profileRevision = UUID()
     }
 }
