@@ -198,10 +198,8 @@ private struct RoyalDashboardView: View {
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
-        ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
-        ("AP", "shield.lefthalf.filled"),
-        ("HOLOGRAMA", "gamecontroller.fill"),
-        ("TEXTURA", "gearshape.fill"), ("OUTROS", "folder")
+        ("FF NORMAL", "flame.fill"), ("FF MAX", "flame.fill"),
+        ("HOLOGRAMA", "wand.and.stars"), ("TEXTURA", "shippingbox.fill")
     ]
 
     var body: some View {
@@ -309,25 +307,25 @@ private struct RoyalDashboardView: View {
             HStack(spacing: 11) {
                 Image(systemName: "iphone")
                     .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(red)
                 Text("Status do iPhone")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 Spacer()
             }
             deviceInfoRow("apple.logo", "iOS", UIDevice.current.systemVersion,
-                          iconColor: .white, valueColor: .white)
+                          iconColor: red, valueColor: .white)
             deviceInfoRow("iphone", "Device", iphoneModelName,
-                          iconColor: .white, valueColor: .white)
+                          iconColor: red, valueColor: .white)
             Button { showSupport = true } label: {
                 deviceInfoRow("checkmark.shield.fill", "Suporte", dispositivoSuportado ? "Suportado" : "Não suportado",
-                              iconColor: .white, valueColor: supportColor)
+                              iconColor: supportColor, valueColor: supportColor)
             }
             .buttonStyle(.plain)
 
             if licenseIsLifetime {
                 deviceInfoRow("key.fill", "Licença", "Vitalícia",
-                              iconColor: .white, valueColor: .green)
+                              iconColor: .yellow, valueColor: .green)
             } else if let deadline = licenseExpiry {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
@@ -336,11 +334,11 @@ private struct RoyalDashboardView: View {
                                            seconds / 86400, (seconds % 86400) / 3600,
                                            (seconds % 3600) / 60, seconds % 60)
                     deviceInfoRow("key.fill", "Licença", remaining,
-                                  iconColor: .white, valueColor: validityColor)
+                                  iconColor: .yellow, valueColor: validityColor)
                 }
             } else {
                 deviceInfoRow("key.fill", "Licença", "—",
-                              iconColor: .white, valueColor: Color(white: 0.65))
+                              iconColor: .yellow, valueColor: Color(white: 0.65))
             }
         }
         .padding(15)
@@ -376,27 +374,55 @@ private struct RoyalDashboardView: View {
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(minimum: 0), spacing: 12),
+                    GridItem(.flexible(minimum: 0), spacing: 12),
+                    GridItem(.flexible(minimum: 0), spacing: 12)
+                ],
+                alignment: .center,
+                spacing: 24
+            ) {
                 ForEach(categories, id: \.0) { item in
+                    let isSelected = selectedCategory == item.0
+
                     Button {
-                        guard selectedCategory != item.0 else { return }
+                        guard !isSelected else { return }
                         selectedCategory = item.0
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: item.1).font(.system(size: 13, weight: .bold))
-                            Text(item.0).font(.system(size: 12, weight: .bold))
-                                .lineLimit(1).minimumScaleFactor(0.75)
+                        VStack(spacing: 8) {
+                            Image(systemName: item.1 == "flame" ? "flame.fill" : item.1)
+                                .symbolRenderingMode(.monochrome)
+                                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                                .foregroundStyle(Color.white)
+                                .accessibilityHidden(true)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 75)
+                                .background(
+                                    isSelected ? red : Color.black.opacity(0.50),
+                                    in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                        .strokeBorder(isSelected ? Color.white.opacity(0.55) : Color.white.opacity(0.13), lineWidth: 1)
+                                }
+                                .shadow(color: isSelected ? red.opacity(0.25) : .clear, radius: 8, x: 0, y: 3)
+
+                            Text(item.0)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .tracking(1.1)
+                                .foregroundStyle(Color.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(selectedCategory == item.0 ? Color.white : Color.gray)
-                        .padding(.horizontal, 6)
-                        .frame(height: 46)
-                        .padding(.horizontal, 10)
-                        .background(selectedCategory == item.0 ? Color(red: 1, green: 0, blue: 0) : Color(white: 0.06), in: Capsule())
-                    }.buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            }
+            .frame(maxWidth: .infinity, alignment: .center)
             if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
                     Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
@@ -432,7 +458,7 @@ private struct RoyalDashboardView: View {
                                 HStack(spacing: 14) {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
                                         .padding(2)
-                                        .frame(width: selectedCategory == "TEXTURA" ? 64 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
+                                        .frame(width: selectedCategory == "TEXTURA" ? 88 : 47, height: selectedCategory == "TEXTURA" ? 108 : 47)
                                         .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 4) {
@@ -458,7 +484,7 @@ private struct RoyalDashboardView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
+                                .frame(height: selectedCategory == "TEXTURA" ? 128 : 82, alignment: .center)
                                 .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                                 .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
@@ -2510,12 +2536,12 @@ private struct CatalogSkinIcon: View {
     var body: some View {
         Group {
             if let photo, let image = UIImage(data: photo.jpg) {
-                Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: 60, height: 60)
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(width: 84, height: 104)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if texture {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 60, height: 60)
+                    .frame(width: 84, height: 104)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
