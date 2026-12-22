@@ -126,7 +126,7 @@ private struct RoyalDashboardView: View {
         libraryItems: [PatchLibraryItem]
     ) -> [String: [ListedFile]] {
         guard !Task.isCancelled else { return [:] }
-        let categoryNames = ["FF NORMAL", "FF MAX", "HOLOGRAMA", "TEXTURA"]
+        let categoryNames = ["FF NORMAL", "FF MAX", "AP", "HOLOGRAMA", "TEXTURA", "OUTROS"]
         let normalAsset = "assetindexer.dpzcmlmuumo4oalw5h6onbhz1ei~3d"
         let maxAsset = "assetindexer.jv5ox4jagwmtes~2bqunuamjqr5s8~3d"
         var rows = Dictionary(uniqueKeysWithValues: categoryNames.map { ($0, [ListedFile]()) })
@@ -135,6 +135,15 @@ private struct RoyalDashboardView: View {
         // Classify a decoded package once for all visible categories.
         func categoriesForProject(_ project: PatchProject) -> Set<String> {
             let paths = project.rules.map(\.relativePath) + project.directories.map(\.relativePath)
+            // Keep the original AP classification separate from the other tabs.
+            if paths.contains(where: { path in
+                let normalized = path.replacingOccurrences(of: "\\", with: "/").lowercased()
+                return ("/" + normalized + "/").contains("/documents/contentcache/compulsory/ios/gameassetbundles/cache_res.gkllyqzsx4attde55sdmrh9sjoi~3d/")
+            }) { return ["AP"] }
+            if paths.contains(where: { path in
+                let normalized = path.replacingOccurrences(of: "\\", with: "/").lowercased()
+                return normalized.split(separator: "/").last == "localconfig.json"
+            }) { return ["OUTROS"] }
             var targets = Set<String>()
             for path in paths {
                 for component in path.lowercased().split(separator: "/") {
@@ -190,8 +199,9 @@ private struct RoyalDashboardView: View {
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "flame"), ("FF MAX", "flame"),
+        ("AP", "checkmark.shield"),
         ("HOLOGRAMA", "wand.and.stars"),
-        ("TEXTURA", "shippingbox")
+        ("TEXTURA", "shippingbox"), ("OUTROS", "folder")
     ]
 
     var body: some View {
@@ -394,6 +404,7 @@ private struct RoyalDashboardView: View {
             LazyVGrid(
                 columns: [
                     GridItem(.flexible(minimum: 0), spacing: 12),
+                    GridItem(.flexible(minimum: 0), spacing: 12),
                     GridItem(.flexible(minimum: 0), spacing: 12)
                 ],
                 alignment: .center,
@@ -433,9 +444,9 @@ private struct RoyalDashboardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
+            if categories.contains(where: { $0.0 == selectedCategory }) {
                 HStack(alignment: .center, spacing: 12) {
-                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
+                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione o arquivo desejado na lista." : selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -446,7 +457,7 @@ private struct RoyalDashboardView: View {
                 .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
+            if categories.contains(where: { $0.0 == selectedCategory }) {
                 if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
                     ProgressView("Carregando arquivos…")
                         .tint(.red)
@@ -468,7 +479,7 @@ private struct RoyalDashboardView: View {
                                 HStack(spacing: 14) {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
                                         .padding(2)
-                                        .frame(width: selectedCategory == "TEXTURA" ? 64 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
+                                        .frame(width: selectedCategory == "TEXTURA" ? 68 : 51, height: selectedCategory == "TEXTURA" ? 84 : 51)
                                         .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 4) {
@@ -494,7 +505,7 @@ private struct RoyalDashboardView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
+                                .frame(height: selectedCategory == "TEXTURA" ? 108 : 90, alignment: .center)
                                 .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                                 .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
