@@ -730,7 +730,9 @@ private struct RoyalDashboardView: View {
 
     // The shader marker takes precedence over the general texture directory.
     private nonisolated static func isHologramPath(_ path: String) -> Bool {
-        path.lowercased().contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d")
+        let normalized = path.lowercased()
+        return normalized.contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d")
+            || normalized.contains("shaders.bmhrmcsrcu9zirdgeggtmr1deoc~3d")
     }
 
     private nonisolated static func isTextureDirectory(_ path: String) -> Bool {
