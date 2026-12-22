@@ -17,8 +17,8 @@ struct ContentView: View {
 
     var body: some View {
         CallProtectedDashboard()
-        // Fundo natalino único, também atrás da barra de status.
-        .background { TeusChristmasSky() }
+        // Fundo preto único, também atrás da barra de status.
+        .background { TeusAppBackground() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -189,9 +189,9 @@ private struct RoyalDashboardView: View {
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
-        ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
-        ("HOLOGRAMA", "gamecontroller.fill"),
-        ("TEXTURA", "gearshape.fill")
+        ("FF NORMAL", "flame"), ("FF MAX", "flame"),
+        ("HOLOGRAMA", "wand.and.stars"),
+        ("TEXTURA", "shippingbox")
     ]
 
     var body: some View {
@@ -391,27 +391,48 @@ private struct RoyalDashboardView: View {
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            LazyVGrid(
+                columns: [
+                    GridItem(.flexible(minimum: 0), spacing: 12),
+                    GridItem(.flexible(minimum: 0), spacing: 12)
+                ],
+                alignment: .center,
+                spacing: 10
+            ) {
                 ForEach(categories, id: \.0) { item in
+                    let isSelected = selectedCategory == item.0
+
                     Button {
-                        guard selectedCategory != item.0 else { return }
+                        guard !isSelected else { return }
                         selectedCategory = item.0
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: item.1).font(.system(size: 13, weight: .bold))
-                            Text(item.0).font(.system(size: 12, weight: .bold))
-                                .lineLimit(1).minimumScaleFactor(0.75)
+                        VStack(spacing: 7) {
+                            Image(systemName: item.1 == "flame" && isSelected ? "flame.fill" : item.1)
+                                .symbolRenderingMode(.monochrome)
+                                .font(.system(size: 21, weight: .semibold))
+                                .accessibilityHidden(true)
+
+                            Text(item.0)
+                                .font(.system(size: 11, weight: .bold))
+                                .tracking(0.65)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(selectedCategory == item.0 ? Color.white : Color.gray)
-                        .padding(.horizontal, 6)
-                        .frame(height: 46)
-                        .padding(.horizontal, 10)
-                        .background(selectedCategory == item.0 ? Color(red: 1, green: 0, blue: 0) : Color(white: 0.06), in: Capsule())
-                    }.buttonStyle(.plain)
+                        .foregroundStyle(isSelected ? Color.white : Color(white: 0.58))
+                        .padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 72)
+                        .background(
+                            isSelected ? Color(red: 1, green: 0, blue: 0) : Color.black.opacity(0.65),
+                            in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            }
+            .frame(maxWidth: .infinity, alignment: .center)
             if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
                     Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
@@ -496,6 +517,7 @@ private struct RoyalDashboardView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(activationBusy)
+                            .modifier(CatalogRowScrollFade())
                         }
                     }
                 }
@@ -777,6 +799,28 @@ private struct RoyalDashboardView: View {
     }
 
 
+}
+
+// Efeito visual nativo: sem alterar o layout, sem timers e sem requisições.
+private struct CatalogRowScrollFade: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            if reduceMotion || reduceTransparency {
+                content
+            } else {
+                content.scrollTransition(.interactive, axis: .vertical) { effect, phase in
+                    effect.opacity(phase.isIdentity ? 1.0 : 0.28)
+                }
+            }
+        } else {
+            // Mantém a rolagem original nos aparelhos com iOS 16.
+            content
+        }
+    }
 }
 
 private enum SharedLEDClock {

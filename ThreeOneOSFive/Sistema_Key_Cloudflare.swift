@@ -550,7 +550,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
             }
         }
-        .background { TeusChristmasSky() }
+        .background { TeusAppBackground() }
         .preferredColorScheme(.dark)
     }
 
@@ -822,70 +822,12 @@ struct ChristmasWordmark: View {
     }
 }
 
-struct TeusChristmasSky: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
+// Fundo estático, sem animação ou processamento de partículas.
+struct TeusAppBackground: View {
     var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                Color.black
-                Image("ChristmasWallpaper")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0,
-                                        paused: reduceMotion || scenePhase != .active)) { tick in
-                    // Uma única camada Canvas: neve suave e luzes, sem requisições.
-                    let time = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
-                    Canvas { context, size in
-                        guard size.width > 0, size.height > 0 else { return }
-                        let w = Double(size.width)
-                        let h = Double(size.height)
-                        for i in 0..<66 {
-                            let seed = Double(i)
-                            let speed = Double(11 + (i * 7) % 26)
-                            let phase = Double((i * 97 + 31) % 701) / 701.0
-                            let x = Double((i * 137 + 19) % 293) / 293.0 * w
-                                + 12.0 * sin(time * 0.55 + seed)
-                            let y = (phase * (h + 20.0) + (speed * time).truncatingRemainder(dividingBy: h + 20.0))
-                                .truncatingRemainder(dividingBy: h + 20.0) - 10.0
-                            let radius: CGFloat = i % 9 == 0 ? 2.0 : (i % 3 == 0 ? 1.15 : 0.65)
-                            let alpha = 0.36 + 0.52 * (0.5 + 0.5 * sin(seed + time * 0.7))
-                            let rect = CGRect(x: CGFloat(x) - radius, y: CGFloat(y) - radius,
-                                              width: radius * 2, height: radius * 2)
-                            if i % 9 == 0 {
-                                context.fill(Path(ellipseIn: rect.insetBy(dx: -1.5, dy: -1.5)),
-                                             with: .color(.white.opacity(alpha * 0.15)))
-                            }
-                            context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
-                        }
-                        // Coordenadas relativas às lâmpadas na imagem de referência.
-                        let bulbs: [(Double, Double, Bool)] = [
-                            (0.060,0.057,true), (0.141,0.067,true), (0.233,0.057,false),
-                            (0.359,0.039,true), (0.470,0.059,true), (0.554,0.059,false),
-                            (0.621,0.045,false), (0.711,0.061,true), (0.796,0.071,true),
-                            (0.877,0.063,false), (0.960,0.054,true)
-                        ]
-                        for (i, bulb) in bulbs.enumerated() {
-                            let pulse = 0.06 + 0.18 * (0.5 + 0.5 * sin(time * 1.7 + Double(i) * 1.1))
-                            let center = CGPoint(x: CGFloat(bulb.0 * w), y: CGFloat(bulb.1 * h))
-                            let radius: CGFloat = max(6, min(18, size.width * 0.035))
-                            let glow = CGRect(x: center.x - radius, y: center.y - radius,
-                                              width: radius * 2, height: radius * 2)
-                            let tint: Color = bulb.2 ? .red : .orange
-                            context.fill(Path(ellipseIn: glow),
-                                         with: .radialGradient(Gradient(colors: [tint.opacity(pulse), .clear]),
-                                                               center: center, startRadius: 0, endRadius: radius))
-                        }
-                    }
-                }
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-        }
-        .ignoresSafeArea(.all)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Color.black
+            .ignoresSafeArea(.all)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
