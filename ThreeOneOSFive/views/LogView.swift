@@ -23,7 +23,7 @@ struct LogView: View {
                 if appLog.entries.isEmpty {
                     VStack(spacing: 14) {
                         Image(systemName: "apple.terminal")
-                            .font(.system(size: AppTheme.emptyIconSize, weight: .medium, design: .rounded))
+                            .font(.system(size: AppTheme.emptyIconSize, weight: .medium))
                             .foregroundStyle(.secondary)
                         Text(language.text("logs.empty_title"))
                             .font(.title3.bold())
@@ -42,7 +42,7 @@ struct LogView: View {
                                 ForEach(Array(appLog.entries.enumerated()), id: \.offset) { index, entry in
                                     VStack(spacing: 0) {
                                         Text(entry)
-                                            .font(.system(.caption, design: .rounded))
+                                            .font(.system(.caption, design: .monospaced))
                                             .foregroundStyle(.primary)
                                             .textSelection(.enabled)
                                             .frame(maxWidth: .infinity, alignment: .leading)

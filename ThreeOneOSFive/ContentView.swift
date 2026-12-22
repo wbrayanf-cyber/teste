@@ -18,13 +18,13 @@ struct ContentView: View {
     var body: some View {
         CallProtectedDashboard()
         // Fundo natalino único, também atrás da barra de status.
-        .background { TeusAppBackground() }
+        .background { TeusChristmasSky() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
                     Image(systemName: "key.fill")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold))
                         .rotationEffect(.degrees(-45))
                         .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
                         .accessibilityHidden(true)
@@ -33,7 +33,7 @@ struct ContentView: View {
                         .monospacedDigit()
                         .foregroundStyle(Color.white)
                     Text("ATIVOS")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 10, weight: .bold))
                         .tracking(0.7)
                         .foregroundStyle(Color(white: 0.72))
                 }
@@ -54,7 +54,7 @@ struct ContentView: View {
         .overlay(alignment: .bottomTrailing) {
             Button { showChat = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 54, height: 54)
                     .background {
@@ -198,10 +198,10 @@ private struct RoyalDashboardView: View {
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
-        ("FF NORMAL", "flame.fill"), ("FF MAX", "flame.fill"),
+        ("FF NORMAL", "crown.fill"), ("FF MAX", "crown.fill"),
         ("AP", "shield.lefthalf.filled"),
-        ("HOLOGRAMA", "wand.and.stars"),
-        ("TEXTURA", "shippingbox"), ("OUTROS", "folder")
+        ("HOLOGRAMA", "gamecontroller.fill"),
+        ("TEXTURA", "gearshape.fill"), ("OUTROS", "folder")
     ]
 
     var body: some View {
@@ -254,7 +254,7 @@ private struct RoyalDashboardView: View {
             refreshAssetFiles()
 
         }
-        .alert(activationMessage == "ARQUIVO ATIVADO COM SUCESSO" || activationMessage == "ARQUIVO DESATIVADO COM SUCESSO" ? "SUCESSO" : "Ativação do arquivo", isPresented: $showActivationMessage) {
+        .alert(activationMessage == "ARQUIVO ATIVADO COM SUCESSO" || activationMessage == "ARQUIVO DESATIVADO COM SUCESSO" ? "FEITO" : "Ativação do arquivo", isPresented: $showActivationMessage) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(activationMessage ?? "Não foi possível concluir a operação.")
@@ -268,7 +268,7 @@ private struct RoyalDashboardView: View {
     }
 
 
-    private var iphoneModelIdentifier: String {
+    private var iphoneModelName: String {
         var systemInfo = utsname()
         uname(&systemInfo)
         let machine = systemInfo.machine
@@ -276,7 +276,21 @@ private struct RoyalDashboardView: View {
             let chars = bytes.bindMemory(to: CChar.self)
             return String(cString: chars.baseAddress!)
         }
-        return identifier
+        let models: [String: String] = [
+            "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
+            "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
+            "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",
+            "iPhone11,2": "iPhone XS", "iPhone11,4": "iPhone XS Max", "iPhone11,6": "iPhone XS Max", "iPhone11,8": "iPhone XR",
+            "iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro", "iPhone12,5": "iPhone 11 Pro Max", "iPhone12,8": "iPhone SE (2ª geração)",
+            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12", "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
+            "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13", "iPhone14,6": "iPhone SE (3ª geração)", "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
+            "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max", "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
+            "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
+            "iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max", "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus", "iPhone17,5": "iPhone 16e",
+            "iPhone18,1": "iPhone 17 Pro", "iPhone18,2": "iPhone 17 Pro Max", "iPhone18,3": "iPhone 17", "iPhone18,4": "iPhone Air",
+            "i386": "iPhone (simulador)", "x86_64": "iPhone (simulador)", "arm64": "iPhone (simulador)"
+        ]
+        return models[identifier] ?? identifier
     }
 
     private var dispositivoSuportado: Bool {
@@ -291,146 +305,101 @@ private struct RoyalDashboardView: View {
 
     private var statusPanel: some View {
         let supportColor: Color = dispositivoSuportado ? .green : red
-        let version = AppInfo.versionTuple
-        let systemVersion = "\(version.major).\(version.minor).\(version.patch)"
-
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                statusIcon("iphone", color: red, size: 40)
+            HStack(spacing: 11) {
+                Image(systemName: "iphone")
+                    .font(.system(size: 25, weight: .semibold))
+                    .foregroundStyle(.white)
                 Text("Status do iPhone")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Spacer(minLength: 0)
+                    .foregroundStyle(.white)
+                Spacer()
             }
-            .padding(.bottom, 2)
-
-            deviceInfoRow("apple.logo", "iOS", systemVersion,
-                          iconColor: red)
-            deviceInfoRow("iphone", "Device", iphoneModelIdentifier,
-                          iconColor: red)
-
+            deviceInfoRow("apple.logo", "iOS", UIDevice.current.systemVersion,
+                          iconColor: .white, valueColor: .white)
+            deviceInfoRow("iphone", "Device", iphoneModelName,
+                          iconColor: .white, valueColor: .white)
             Button { showSupport = true } label: {
-                deviceInfoRow("checkmark.shield.fill", "Suporte",
-                              dispositivoSuportado ? "Suportado" : "Não suportado",
-                              iconColor: supportColor, valueColor: supportColor)
+                deviceInfoRow("checkmark.shield.fill", "Suporte", dispositivoSuportado ? "Suportado" : "Não suportado",
+                              iconColor: .white, valueColor: supportColor)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Toque para ver detalhes de suporte.")
 
             if licenseIsLifetime {
                 deviceInfoRow("key.fill", "Licença", "Vitalícia",
-                              iconColor: .yellow, valueColor: .green)
+                              iconColor: .white, valueColor: .green)
             } else if let deadline = licenseExpiry {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                    let validityColor: Color = seconds > 0 ? .green : red
+                    let validityColor: Color = seconds <= 86400 ? red : .green
                     let remaining = String(format: "%dd %02dh %02dm %02ds",
                                            seconds / 86400, (seconds % 86400) / 3600,
                                            (seconds % 3600) / 60, seconds % 60)
                     deviceInfoRow("key.fill", "Licença", remaining,
-                                  iconColor: .yellow, valueColor: validityColor)
+                                  iconColor: .white, valueColor: validityColor)
                 }
             } else {
                 deviceInfoRow("key.fill", "Licença", "—",
-                              iconColor: .yellow)
+                              iconColor: .white, valueColor: Color(white: 0.65))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 28))
         .overlay {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .strokeBorder(red, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 28).stroke(outline, lineWidth: 1.2)
         }
-    }
-
-    private func statusIcon(_ symbol: String, color: Color, size: CGFloat) -> some View {
-        Image(systemName: symbol)
-            .symbolRenderingMode(.monochrome)
-            .font(.system(size: size * 0.48, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color.white)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 
     private func deviceInfoRow(_ symbol: String, _ label: String, _ value: String,
-                               iconColor: Color, valueColor: Color = .white) -> some View {
-        HStack(spacing: 12) {
-            statusIcon(symbol, color: iconColor, size: 33)
+                               iconColor: Color, valueColor: Color) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(iconColor)
+                .frame(width: 22)
+                .accessibilityHidden(true)
             Text(label)
                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 6)
             Text(value)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
                 .layoutPriority(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(minimum: 0), spacing: 12),
-                    GridItem(.flexible(minimum: 0), spacing: 12),
-                    GridItem(.flexible(minimum: 0), spacing: 12)
-                ],
-                alignment: .center,
-                spacing: 24
-            ) {
+            ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
                 ForEach(categories, id: \.0) { item in
-                    let isSelected = selectedCategory == item.0
-
                     Button {
-                        guard !isSelected else { return }
+                        guard selectedCategory != item.0 else { return }
                         selectedCategory = item.0
                     } label: {
-                        VStack(spacing: 8) {
-                            Image(systemName: item.1 == "flame" ? "flame.fill" : item.1)
-                                .symbolRenderingMode(.monochrome)
-                                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.white)
-                                .accessibilityHidden(true)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 75)
-                                .background(
-                                    isSelected ? red : Color.black.opacity(0.50),
-                                    in: RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                        .strokeBorder(isSelected ? Color.white.opacity(0.55) : Color.white.opacity(0.13), lineWidth: 1)
-                                }
-                                .shadow(color: isSelected ? red.opacity(0.25) : .clear, radius: 8, x: 0, y: 3)
-
-                            Text(item.0)
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .tracking(1.1)
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                        HStack(spacing: 8) {
+                            Image(systemName: item.1).font(.system(size: 13, weight: .bold))
+                            Text(item.0).font(.system(size: 12, weight: .bold))
+                                .lineLimit(1).minimumScaleFactor(0.75)
                         }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .foregroundStyle(selectedCategory == item.0 ? Color.white : Color.gray)
+                        .padding(.horizontal, 6)
+                        .frame(height: 46)
+                        .padding(.horizontal, 10)
+                        .background(selectedCategory == item.0 ? Color(red: 1, green: 0, blue: 0) : Color(white: 0.06), in: Capsule())
+                    }.buttonStyle(.plain)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
-            if categories.contains(where: { $0.0 == selectedCategory }) {
+            }
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
-                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione o HS que deseja ativar." : selectedCategory == "TEXTURA" ? "Baixe as skins dos personagens escolhidos antes de ativar a textura." : selectedCategory == "HOLOGRAMA" ? "Aos 40% do carregamento, volte aqui e ative o holograma. Retorne ao jogo e aguarde chegar ao lobby. Depois, desative o holograma e volte ao jogo." : "Aos 40% do carregamento, volte aqui e ative o HS. Retorne ao jogo e aguarde chegar ao lobby. Depois, desative o HS e volte ao jogo.")
+                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -441,15 +410,15 @@ private struct RoyalDashboardView: View {
                 .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
             }
-            if categories.contains(where: { $0.0 == selectedCategory }) {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
                 if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
                     ProgressView("Carregando arquivos…")
                         .tint(.red)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
                 } else if listedFiles.isEmpty {
-                    Text(selectedCategory == "HOLOGRAMA" ? "Nenhum holograma disponível." : "Nenhum HS disponível.")
-                        .foregroundStyle(Color(white: 0.72)).font(.system(size: 13, design: .rounded))
+                    Text("Nenhum arquivo disponível na aba \(selectedCategory).")
+                        .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
                 } else {
@@ -463,7 +432,7 @@ private struct RoyalDashboardView: View {
                                 HStack(spacing: 14) {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
                                         .padding(2)
-                                        .frame(width: selectedCategory == "TEXTURA" ? 80 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
+                                        .frame(width: selectedCategory == "TEXTURA" ? 64 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
                                         .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 4) {
@@ -482,7 +451,7 @@ private struct RoyalDashboardView: View {
                                     }
                                     Spacer(minLength: 4)
                                     Image(systemName: isListedFileActive(file) ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 27, weight: .medium, design: .rounded))
+                                        .font(.system(size: 27, weight: .medium))
                                         .foregroundStyle(isListedFileActive(file) ? red : Color(white: 0.21))
                                         .fixedSize()
                                 }
@@ -512,13 +481,12 @@ private struct RoyalDashboardView: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(activationBusy)
-                            .modifier(CatalogRowScrollFade())
                         }
                     }
                 }
             } else {
                 Text("Nenhum arquivo nesta categoria.")
-                    .foregroundStyle(Color(white: 0.72)).font(.system(size: 15, design: .rounded))
+                    .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
             }
             BotaoAtualizar3105()
@@ -794,28 +762,6 @@ private struct RoyalDashboardView: View {
     }
 
 
-}
-
-// Efeito visual nativo: sem alterar o layout, sem timers e sem requisições.
-private struct CatalogRowScrollFade: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            if reduceMotion || reduceTransparency {
-                content
-            } else {
-                content.scrollTransition(.interactive, axis: .vertical) { effect, phase in
-                    effect.opacity(phase.isIdentity ? 1.0 : 0.28)
-                }
-            }
-        } else {
-            // Mantém a rolagem original nos aparelhos com iOS 16.
-            content
-        }
-    }
 }
 
 private enum SharedLEDClock {
@@ -1157,7 +1103,7 @@ private struct TCSticker: Identifiable {
         .init(id:"skull",emoji:"💀",title:"RIP",color:.purple), .init(id:"wow",emoji:"😮",title:"EITA",color:.pink)
     ]
     var art: some View {
-        Text(emoji).font(.system(size:52, design: .rounded)).padding(5).accessibilityLabel(title)
+        Text(emoji).font(.system(size:52)).padding(5).accessibilityLabel(title)
     }
 }
 
@@ -1376,7 +1322,7 @@ struct TeusChatView: View {
                 }
                 ForEach(Self.emojiList,id: \.self) { symbol in
                     Button { draft += symbol } label: {
-                        Text(symbol).font(.system(size:28, design: .rounded)).frame(width:44,height:44)
+                        Text(symbol).font(.system(size:28)).frame(width:44,height:44)
                     }.buttonStyle(.plain)
                 }
             }.padding(8)
@@ -1410,12 +1356,12 @@ struct TeusChatView: View {
     private var header: some View {
         HStack(spacing:8) {
             Button { dismiss() } label: {
-                Image(systemName:"xmark").font(.system(size:14,weight:.bold, design: .rounded)).frame(width:32,height:32).background(ink.opacity(0.11),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())
+                Image(systemName:"xmark").font(.system(size:14,weight:.bold)).frame(width:32,height:32).background(ink.opacity(0.11),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())
             }.accessibilityLabel("Fechar chat")
             Image("LoginBrand").resizable().scaledToFill().frame(width:38,height:38)
                 .clipShape(Circle()).padding(2).overlay(Circle().stroke(accent,lineWidth:1.5))
             VStack(alignment:.leading,spacing:3) {
-                Text("Teus7x Chat").font(.system(.headline,design: .rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.75)
+                Text("Teus7x Chat").font(.system(.headline,design:.rounded).weight(.bold)).lineLimit(1).minimumScaleFactor(0.75)
                 HStack(spacing:5) {
                     Circle().fill(model.connected ? Color.green : Color.orange).frame(width:7,height:7)
                     Text(model.connected ? "\(model.online) online" : "Conectando…")
@@ -1477,7 +1423,7 @@ struct TeusChatView: View {
                 HStack(spacing:12) {
                     Image(systemName:"pin.fill").foregroundStyle(accent).frame(width:34,height:34).background(accent.opacity(0.12),in:Circle())
                     VStack(alignment:.leading,spacing:3) {
-                        Text("AVISO FIXADO").font(.system(size:10,weight:.bold, design: .rounded)).tracking(1.1).foregroundStyle(accent)
+                        Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(accent)
                         Text(model.pin).font(.subheadline).foregroundStyle(Color.white).frame(maxWidth:.infinity,alignment:.leading)
                     }
                 }.padding(12).background(Color(white:0.205),in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color(white:0.24),lineWidth:0.8)).padding(.horizontal,12).padding(.top,8)
@@ -1486,7 +1432,7 @@ struct TeusChatView: View {
             if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
             if model.profile == nil {
                 Spacer()
-                if model.ready { VStack(spacing:14) { Image(systemName:"person.crop.circle.badge.plus").font(.system(size:46, design: .rounded)).foregroundStyle(accent); Text("Escolha seu nome").font(.title2.bold()).foregroundStyle(ink); TextField("Seu apelido",text:$name).textFieldStyle(.roundedBorder).autocorrectionDisabled(); Button("Entrar no chat") { Task { await model.saveName(name) } }.buttonStyle(.borderedProminent).tint(accent).disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).count < 2 || model.busy) }.padding(28) }
+                if model.ready { VStack(spacing:14) { Image(systemName:"person.crop.circle.badge.plus").font(.system(size:46)).foregroundStyle(accent); Text("Escolha seu nome").font(.title2.bold()).foregroundStyle(ink); TextField("Seu apelido",text:$name).textFieldStyle(.roundedBorder).autocorrectionDisabled(); Button("Entrar no chat") { Task { await model.saveName(name) } }.buttonStyle(.borderedProminent).tint(accent).disabled(name.trimmingCharacters(in:.whitespacesAndNewlines).count < 2 || model.busy) }.padding(28) }
                 else { ProgressView().tint(accent); Text("Conectando ao chat…").foregroundStyle(ink).font(.caption).padding(10) }
                 Spacer()
             } else {
@@ -1525,7 +1471,7 @@ struct TeusChatView: View {
                     HStack(spacing:12) {
                         Button { voice.cancel() } label: { Image(systemName:"trash").font(.title3).foregroundStyle(accent) }.disabled(model.sending).accessibilityLabel("Cancelar áudio")
                         Image(systemName:voice.recording ? "mic.fill":"waveform").foregroundStyle(accent)
-                        Text(voice.recording ? "Gravando 0:\(String(format:"%02d",voice.seconds))" : "Áudio 0:\(String(format:"%02d",voice.duration))").foregroundStyle(ink).font(.system(.subheadline,design: .rounded))
+                        Text(voice.recording ? "Gravando 0:\(String(format:"%02d",voice.seconds))" : "Áudio 0:\(String(format:"%02d",voice.duration))").foregroundStyle(ink).font(.system(.subheadline,design:.monospaced))
                         Spacer()
                         if voice.recording { Button { voice.finish() } label: { Image(systemName:"stop.fill").font(.title2).foregroundStyle(accent) }.accessibilityLabel("Parar gravação") }
                         else { Button { if let data = voice.draft { Task { if await model.sendAudio(data,duration:voice.duration) { voice.cancel() } } } } label: { Image(systemName:"paperplane.fill").foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(model.sending).accessibilityLabel("Enviar áudio") }
@@ -1541,21 +1487,21 @@ struct TeusChatView: View {
                     }
                     HStack(alignment:.bottom,spacing:8) {
                         PhotosPicker(selection:$selectedPhoto,matching:.images,photoLibrary:.shared()) {
-                            Image(systemName:"photo").font(.system(size:19,weight:.medium, design: .rounded)).foregroundStyle(ink).frame(width:44,height:44).background(bubble,in:Circle())
+                            Image(systemName:"photo").font(.system(size:19,weight:.medium)).foregroundStyle(ink).frame(width:44,height:44).background(bubble,in:Circle())
                         }.disabled(loadingPhoto || model.sending || replyTarget != nil).accessibilityLabel("Galeria")
                         HStack(spacing:2) {
                             TextField(replyTarget == nil ? "Mensagem" : "Sua resposta",text:$draft,axis:.vertical).focused($composing).lineLimit(1...4)
                                 .font(.body).foregroundStyle(ink).padding(.leading,15).padding(.vertical,10)
                             Button { composing = false; showEmoji.toggle(); showStickers = false } label: {
-                                Image(systemName:showEmoji ? "xmark.circle":"face.smiling").font(.system(size:22, design: .rounded)).frame(width:44,height:44)
+                                Image(systemName:showEmoji ? "xmark.circle":"face.smiling").font(.system(size:22)).frame(width:44,height:44)
                                     .foregroundStyle(showEmoji ? accent : ink.opacity(0.65))
                             }.accessibilityLabel("Emojis")
                         }.background(bubble,in:RoundedRectangle(cornerRadius:22,style:.continuous))
                          .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).stroke(ink.opacity(0.07)))
                         if replyTarget == nil && draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
-                            Button { showEmoji = false; showStickers = false; Task { await voice.begin() } } label: { Image(systemName:"mic.fill").font(.system(size:20,weight:.semibold, design: .rounded)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(voice.permissionPending || model.sending).accessibilityLabel("Gravar áudio")
+                            Button { showEmoji = false; showStickers = false; Task { await voice.begin() } } label: { Image(systemName:"mic.fill").font(.system(size:20,weight:.semibold)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(voice.permissionPending || model.sending).accessibilityLabel("Gravar áudio")
                         } else {
-                            Button { sendReply() } label: { Image(systemName:"paperplane.fill").font(.system(size:20,weight:.semibold, design: .rounded)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(model.sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).accessibilityLabel("Enviar mensagem")
+                            Button { sendReply() } label: { Image(systemName:"paperplane.fill").font(.system(size:20,weight:.semibold)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(model.sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).accessibilityLabel("Enviar mensagem")
                         }
                     }.padding(.horizontal,12).padding(.vertical,10).background(canvas).overlay(alignment:.top) { Divider() }
                 }
@@ -1631,7 +1577,7 @@ struct TeusChatView: View {
             } else if name.isEmpty {
                 Image(systemName:"person.crop.circle").resizable().scaledToFit().foregroundStyle(.white)
             } else {
-                Text(String(name.prefix(1)).uppercased()).font(.system(size:size*0.42,weight:.bold, design: .rounded)).foregroundStyle(.white)
+                Text(String(name.prefix(1)).uppercased()).font(.system(size:size*0.42,weight:.bold)).foregroundStyle(.white)
             }
         }.frame(width:size,height:size).background(color.opacity(0.8),in:Circle()).clipShape(Circle())
     }
@@ -1648,7 +1594,7 @@ struct TeusChatView: View {
                         Text(m.name).font(.subheadline.bold()).foregroundStyle((m.mine || highlightAdmin) ? Color.white : color).lineLimit(1)
                         if m.is_admin == 1 {
                             Label("ADMIN",systemImage:"checkmark.seal.fill")
-                                .font(.system(size:10,weight:.bold, design: .rounded))
+                                .font(.system(size:10,weight:.bold))
                                 .foregroundStyle(Color.white).padding(.horizontal,5).padding(.vertical,2)
                                 .background((m.mine || highlightAdmin) ? Color.black.opacity(0.26) : Color(red:0.74,green:0.035,blue:0.13),in:Capsule())
                         }
@@ -1818,15 +1764,15 @@ struct ChatGPTHomeView: View {
     private var header: some View {
         HStack {
             Button { showMenu = true } label: {
-                Image(systemName: "line.3.horizontal").font(.system(size: 21, weight: .medium, design: .rounded))
+                Image(systemName: "line.3.horizontal").font(.system(size: 21, weight: .medium))
                     .frame(width: 42, height: 42)
             }.accessibilityLabel("Abrir menu")
             Spacer()
             Text(selectedTab == 0 ? "ChatGPT" : selectedTab == 1 ? "Explorar" : "Biblioteca")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
             Spacer()
             Button { newChat() } label: {
-                Image(systemName: "square.and.pencil").font(.system(size: 20, weight: .medium, design: .rounded))
+                Image(systemName: "square.and.pencil").font(.system(size: 20, weight: .medium))
                     .frame(width: 42, height: 42)
             }.accessibilityLabel("Nova conversa")
         }
@@ -1838,15 +1784,15 @@ struct ChatGPTHomeView: View {
             if sentMessages.isEmpty {
                 Spacer()
                 VStack(spacing: 18) {
-                    Image(systemName: "sparkle").font(.system(size: 42, weight: .regular, design: .rounded)).foregroundStyle(.white)
-                    Text("Como posso ajudar?").font(.system(size: 27, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                    Image(systemName: "sparkle").font(.system(size: 42, weight: .regular)).foregroundStyle(.white)
+                    Text("Como posso ajudar?").font(.system(size: 27, weight: .semibold)).foregroundStyle(.white)
                 }
                 Spacer()
             } else {
                 ScrollView {
                     LazyVStack(alignment: .trailing, spacing: 14) {
                         ForEach(Array(sentMessages.enumerated()), id: \.offset) { item in
-                            Text(item.element.content).font(.system(size: 16, design: .rounded)).foregroundStyle(.white)
+                            Text(item.element.content).font(.system(size: 16)).foregroundStyle(.white)
                                 .padding(.horizontal, 16).padding(.vertical, 11)
                                 .background(panel, in: RoundedRectangle(cornerRadius: 20))
                                 .frame(maxWidth: .infinity, alignment: item.element.role == "user" ? .trailing : .leading)
@@ -1865,7 +1811,7 @@ struct ChatGPTHomeView: View {
     private var exploreContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Explore suas opções").font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                Text("Explore suas opções").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white)
                 ForEach(suggestions, id: \.0) { item in
                     Button {
                         selectedTab = 0
@@ -1873,13 +1819,13 @@ struct ChatGPTHomeView: View {
                         inputFocused = true
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: item.0).font(.system(size: 21, design: .rounded)).frame(width: 34)
+                            Image(systemName: item.0).font(.system(size: 21)).frame(width: 34)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(item.1).font(.system(size: 16, weight: .semibold, design: .rounded))
-                                Text(item.2).font(.system(size: 13, design: .rounded)).foregroundStyle(.white.opacity(0.6))
+                                Text(item.1).font(.system(size: 16, weight: .semibold))
+                                Text(item.2).font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
                             }
                             Spacer()
-                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.45))
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
                         }.foregroundStyle(.white).padding(16).background(panel, in: RoundedRectangle(cornerRadius: 16))
                     }.buttonStyle(.plain)
                 }
@@ -1896,9 +1842,9 @@ struct ChatGPTHomeView: View {
             if sentMessages.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
-                    Image(systemName: "books.vertical").font(.system(size: 38, design: .rounded)).foregroundStyle(.white.opacity(0.8))
-                    Text("Sua biblioteca está vazia").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                    Text("As mensagens enviadas nesta sessão aparecerão aqui.").font(.system(size: 14, design: .rounded)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
+                    Image(systemName: "books.vertical").font(.system(size: 38)).foregroundStyle(.white.opacity(0.8))
+                    Text("Sua biblioteca está vazia").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                    Text("As mensagens enviadas nesta sessão aparecerão aqui.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
                     Spacer()
                 }.padding(24)
             } else {
@@ -1914,15 +1860,15 @@ struct ChatGPTHomeView: View {
     private var composer: some View {
         HStack(spacing: 7) {
             Button { showAttachmentOptions = true } label: {
-                Image(systemName: "plus").font(.system(size: 18, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
                     .frame(width: 30, height: 34)
             }.accessibilityLabel("Adicionar conteúdo")
             TextField("Pergunte alguma coisa", text: $draft, axis: .vertical)
-                .font(.system(size: 14, design: .rounded)).foregroundStyle(.white).tint(.white)
+                .font(.system(size: 14)).foregroundStyle(.white).tint(.white)
                 .lineLimit(1...3).focused($inputFocused).submitLabel(.send).onSubmit(send)
                 .accessibilityIdentifier("homeCommandField")
             Button(action: send) {
-                Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.black)
+                Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
                     .frame(width: 32, height: 32).background(.white, in: Circle())
             }.disabled(loading || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
@@ -1948,8 +1894,8 @@ struct ChatGPTHomeView: View {
     private func tabButton(_ title: String, icon: String, index: Int) -> some View {
         Button { withAnimation(.easeInOut(duration: 0.16)) { selectedTab = index }; inputFocused = false } label: {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 19, weight: selectedTab == index ? .semibold : .regular, design: .rounded))
-                Text(title).font(.system(size: 11, weight: selectedTab == index ? .semibold : .regular, design: .rounded))
+                Image(systemName: icon).font(.system(size: 19, weight: selectedTab == index ? .semibold : .regular))
+                Text(title).font(.system(size: 11, weight: selectedTab == index ? .semibold : .regular))
             }.foregroundStyle(selectedTab == index ? .white : .white.opacity(0.48))
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -2469,7 +2415,7 @@ private struct CommunityLinksButton: View {
         Button { showing = true } label: {
             HStack(spacing:12) {
                 Image(systemName:"person.3.fill").font(.title3)
-                Text("Meus grupos").font(.system(.headline,design: .rounded))
+                Text("Meus grupos").font(.system(.headline,design:.rounded))
                 Spacer()
                 Image(systemName:"chevron.up").font(.footnote.bold())
             }
@@ -2565,11 +2511,11 @@ private struct CatalogSkinIcon: View {
         Group {
             if let photo, let image = UIImage(data: photo.jpg) {
                 Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: 76, height: 76)
+                    .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if texture {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 76, height: 76)
+                    .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()

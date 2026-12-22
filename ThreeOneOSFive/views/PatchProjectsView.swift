@@ -437,7 +437,7 @@ struct PatchProjectsView: View {
     private var emptyState: some View {
         VStack(spacing: 12) {
             Image(systemName: "shippingbox")
-                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
+                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
                 .foregroundStyle(AppTheme.accent)
             Text(language.text("installed.empty_title"))
                 .font(.headline)
@@ -467,7 +467,7 @@ struct PatchProjectsView: View {
     private var searchEmptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
+                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
                 .foregroundStyle(.secondary)
             Text(language.text("patch.search_empty"))
                 .font(.headline)
@@ -712,7 +712,7 @@ private struct PatchProjectDetailView: View {
                     Section {
                         VStack(spacing: 10) {
                             Image(systemName: "lock.shield.fill")
-                                .font(.system(size: 30, weight: .medium, design: .rounded))
+                                .font(.system(size: 30, weight: .medium))
                                 .foregroundStyle(AppTheme.accent)
                             Text(language.text("patch.private_hidden_title"))
                                 .font(.headline)

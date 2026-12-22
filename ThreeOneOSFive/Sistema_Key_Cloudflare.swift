@@ -395,7 +395,7 @@ struct LicenseGateCloudflare<Content: View>: View {
               ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 48, weight: .semibold, design: .rounded))
+                        .font(.system(size: 48, weight: .semibold))
                         .foregroundStyle(.red)
                         .accessibilityHidden(true)
                     Text("Atualização disponível")
@@ -427,7 +427,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         if let url = update.url { openURL(url) }
                     } label: {
                         Text("Atualizar agora")
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Color.red, in: RoundedRectangle(cornerRadius: 11))
@@ -461,10 +461,10 @@ struct LicenseGateCloudflare<Content: View>: View {
                             .frame(width: min(geometry.size.width * 0.84, 370), height: min(geometry.size.height * 0.24, 200))
                         HStack(spacing: 10) {
                             Text("Feliz Natal")
-                                .font(.system(size: 38, weight: .light, design: .rounded))
+                                .font(.system(size: 38, weight: .light, design: .serif))
                                 .italic()
                             Image(systemName: "tree")
-                                .font(.system(size: 29, weight: .light, design: .rounded))
+                                .font(.system(size: 29, weight: .light))
                         }
                         .foregroundStyle(Color.white)
                         .shadow(color: .red, radius: 4)
@@ -473,7 +473,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         VStack(spacing: 14) {
                         HStack(spacing: 14) {
                             Image(systemName: "key.fill")
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .font(.system(size: 18, weight: .bold))
                                 .foregroundColor(.white.opacity(0.90))
 
                             TextField("Sua chave", text: $key)
@@ -523,7 +523,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .background(Color.clear)
                         HStack(spacing: 6) {
                             Image(systemName: "key.fill")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .font(.system(size: 12, weight: .bold))
                                 .rotationEffect(.degrees(-45))
                                 .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
                                 .accessibilityHidden(true)
@@ -532,7 +532,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                                 .monospacedDigit()
                                 .foregroundStyle(Color.white)
                             Text("ATIVOS")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .font(.system(size: 10, weight: .bold))
                                 .tracking(0.7)
                                 .foregroundStyle(Color(white: 0.72))
                         }
@@ -550,7 +550,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
             }
         }
-        .background { TeusAppBackground() }
+        .background { TeusChristmasSky() }
         .preferredColorScheme(.dark)
     }
 
@@ -822,8 +822,7 @@ struct ChristmasWordmark: View {
     }
 }
 
-// Fundo de Natal com neve animada localmente.
-struct TeusAppBackground: View {
+struct TeusChristmasSky: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -834,7 +833,6 @@ struct TeusAppBackground: View {
                 Image("ChristmasWallpaper")
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
                 TimelineView(.animation(minimumInterval: 1.0 / 24.0,
@@ -845,7 +843,7 @@ struct TeusAppBackground: View {
                         guard size.width > 0, size.height > 0 else { return }
                         let w = Double(size.width)
                         let h = Double(size.height)
-                        for i in 0..<48 {
+                        for i in 0..<66 {
                             let seed = Double(i)
                             let speed = Double(11 + (i * 7) % 26)
                             let phase = Double((i * 97 + 31) % 701) / 701.0
@@ -863,32 +861,24 @@ struct TeusAppBackground: View {
                             }
                             context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
                         }
-                        // Trenó decorativo no céu, animado na mesma camada da neve.
-                        let sleigh = context.resolve(Image("ChristmasFlyingSleigh"))
-                        let sleighWidth = min(w * 0.60, 250.0)
-                        let sleighHeight = sleighWidth * Double(sleigh.size.height) / max(1.0, Double(sleigh.size.width))
-                        // Uma travessia a cada 22 s, com pausa fora da tela.
-                        let period = 22.0
-                        let travel = 13.0
-                        let elapsed = time.truncatingRemainder(dividingBy: period)
-                        if reduceMotion || elapsed < travel {
-                            let progress = reduceMotion ? 0.22 : elapsed / travel
-                            let x = reduceMotion ? w * 0.55 : w + sleighWidth - progress * (w + 2 * sleighWidth)
-                            let y = h * 0.092 + (reduceMotion ? 0.0 : 5.0 * sin(progress * .pi * 2.0))
-                            let sleighRect = CGRect(x: CGFloat(x - sleighWidth / 2),
-                                                    y: CGFloat(y - sleighHeight / 2),
-                                                    width: CGFloat(sleighWidth),
-                                                    height: CGFloat(sleighHeight))
-                            context.draw(sleigh, in: sleighRect)
+                        // Coordenadas relativas às lâmpadas na imagem de referência.
+                        let bulbs: [(Double, Double, Bool)] = [
+                            (0.060,0.057,true), (0.141,0.067,true), (0.233,0.057,false),
+                            (0.359,0.039,true), (0.470,0.059,true), (0.554,0.059,false),
+                            (0.621,0.045,false), (0.711,0.061,true), (0.796,0.071,true),
+                            (0.877,0.063,false), (0.960,0.054,true)
+                        ]
+                        for (i, bulb) in bulbs.enumerated() {
+                            let pulse = 0.06 + 0.18 * (0.5 + 0.5 * sin(time * 1.7 + Double(i) * 1.1))
+                            let center = CGPoint(x: CGFloat(bulb.0 * w), y: CGFloat(bulb.1 * h))
+                            let radius: CGFloat = max(6, min(18, size.width * 0.035))
+                            let glow = CGRect(x: center.x - radius, y: center.y - radius,
+                                              width: radius * 2, height: radius * 2)
+                            let tint: Color = bulb.2 ? .red : .orange
+                            context.fill(Path(ellipseIn: glow),
+                                         with: .radialGradient(Gradient(colors: [tint.opacity(pulse), .clear]),
+                                                               center: center, startRadius: 0, endRadius: radius))
                         }
-                        // Brilho suave de Natal no topo, sem coordenadas fixas.
-                        let pulse = 0.035 + 0.045 * (0.5 + 0.5 * sin(time * 1.3))
-                        let glow = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.13)
-                        context.fill(Path(glow), with: .linearGradient(
-                            Gradient(colors: [.red.opacity(pulse), .clear]),
-                            startPoint: .zero,
-                            endPoint: CGPoint(x: 0, y: glow.maxY)
-                        ))
                     }
                 }
             }

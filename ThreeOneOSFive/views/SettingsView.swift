@@ -194,7 +194,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(AppTheme.accent)
                         .frame(width: 28, height: 28)
                 }
