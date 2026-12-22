@@ -136,7 +136,7 @@ struct LegacyRepositoryExploreView: View {
         Section {
             VStack(spacing: 12) {
                 Image(systemName: "square.stack.3d.up")
-                    .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                    .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                     .foregroundStyle(AppTheme.accent)
                 Text(language.text(
                     repositoryStore.sources.isEmpty
@@ -194,7 +194,7 @@ struct LegacyRepositorySourcesView: View {
                     Section {
                         VStack(spacing: 12) {
                             Image(systemName: "shippingbox.and.arrow.backward")
-                                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                                 .foregroundStyle(AppTheme.accent)
                             Text(language.text("repository.no_sources_title"))
                                 .font(.headline)
@@ -832,7 +832,7 @@ struct RepositoryPackageIcon: View {
 
     private var placeholder: some View {
         Image(systemName: package.kind == .wallpaper ? "photo.fill" : "shippingbox.fill")
-            .font(.system(size: size * 0.42, weight: .medium))
+            .font(.system(size: size * 0.42, weight: .medium, design: .rounded))
             .foregroundStyle(AppTheme.accent)
     }
 }

@@ -395,7 +395,7 @@ struct LicenseGateCloudflare<Content: View>: View {
               ScrollView(showsIndicators: false) {
                 VStack(spacing: 16) {
                     Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 48, weight: .semibold))
+                        .font(.system(size: 48, weight: .semibold, design: .rounded))
                         .foregroundStyle(.red)
                         .accessibilityHidden(true)
                     Text("Atualização disponível")
@@ -427,7 +427,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         if let url = update.url { openURL(url) }
                     } label: {
                         Text("Atualizar agora")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 46)
                             .background(Color.red, in: RoundedRectangle(cornerRadius: 11))
@@ -461,10 +461,10 @@ struct LicenseGateCloudflare<Content: View>: View {
                             .frame(width: min(geometry.size.width * 0.84, 370), height: min(geometry.size.height * 0.24, 200))
                         HStack(spacing: 10) {
                             Text("Feliz Natal")
-                                .font(.system(size: 38, weight: .light, design: .serif))
+                                .font(.system(size: 38, weight: .light, design: .rounded))
                                 .italic()
                             Image(systemName: "tree")
-                                .font(.system(size: 29, weight: .light))
+                                .font(.system(size: 29, weight: .light, design: .rounded))
                         }
                         .foregroundStyle(Color.white)
                         .shadow(color: .red, radius: 4)
@@ -473,7 +473,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         VStack(spacing: 14) {
                         HStack(spacing: 14) {
                             Image(systemName: "key.fill")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
                                 .foregroundColor(.white.opacity(0.90))
 
                             TextField("Sua chave", text: $key)
@@ -523,7 +523,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .background(Color.clear)
                         HStack(spacing: 6) {
                             Image(systemName: "key.fill")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .rotationEffect(.degrees(-45))
                                 .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
                                 .accessibilityHidden(true)
@@ -532,7 +532,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                                 .monospacedDigit()
                                 .foregroundStyle(Color.white)
                             Text("ATIVOS")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
                                 .tracking(0.7)
                                 .foregroundStyle(Color(white: 0.72))
                         }

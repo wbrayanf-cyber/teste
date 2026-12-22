@@ -157,7 +157,7 @@ struct RepositoryHomeView: View {
     ) -> some View {
         VStack(spacing: 12) {
             Image(systemName: systemImage)
-                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                 .foregroundStyle(AppTheme.accent)
             Text(language.text(titleKey))
                 .font(.headline)
@@ -292,7 +292,7 @@ struct RepositoryNewView: View {
         } else {
             VStack(spacing: 12) {
                 Image(systemName: store.sources.isEmpty ? "shippingbox" : "clock")
-                    .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                    .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                     .foregroundStyle(AppTheme.accent)
                 Text(language.text(
                     store.sources.isEmpty
@@ -416,7 +416,7 @@ struct RepositorySearchView: View {
     private var searchPrompt: some View {
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                 .foregroundStyle(AppTheme.accent)
             Text(language.text("repository.search_title"))
                 .font(.headline)
@@ -432,7 +432,7 @@ struct RepositorySearchView: View {
     private var searchEmpty: some View {
         VStack(spacing: 12) {
             Image(systemName: "shippingbox")
-                .font(.system(size: AppTheme.emptyIconSize, weight: .light))
+                .font(.system(size: AppTheme.emptyIconSize, weight: .light, design: .rounded))
                 .foregroundStyle(.secondary)
             Text(language.text("repository.search_empty"))
                 .font(.headline)
@@ -533,7 +533,7 @@ private struct RepositoryFeaturedCard: View {
         Image(systemName: record.package.kind == .wallpaper
             ? "photo.fill"
             : "shippingbox.fill")
-            .font(.system(size: 30, weight: .medium))
+            .font(.system(size: 30, weight: .medium, design: .rounded))
             .foregroundStyle(.white.opacity(0.82))
     }
 }

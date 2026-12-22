@@ -321,7 +321,7 @@ struct OnboardingView: View {
                         .stroke(color.opacity(0.3), lineWidth: 1)
                 )
             Image(systemName: systemName)
-                .font(.system(size: 28, weight: .medium))
+                .font(.system(size: 28, weight: .medium, design: .rounded))
                 .foregroundStyle(color)
         }
         .frame(width: 72, height: 72)

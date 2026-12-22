@@ -47,6 +47,7 @@ struct ThreeOneOSFiveApp: App {
                     }
                 }
             }
+            .fontDesign(.rounded)
         }
     }
 }
