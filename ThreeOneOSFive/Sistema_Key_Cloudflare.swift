@@ -822,12 +822,80 @@ struct ChristmasWordmark: View {
     }
 }
 
-// Fundo estático, sem animação ou processamento de partículas.
+// Fundo de Natal com neve animada localmente.
 struct TeusAppBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
-        Color.black
-            .ignoresSafeArea(.all)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        GeometryReader { geometry in
+            ZStack {
+                Color.black
+                Image("ChristmasWallpaper")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0,
+                                        paused: reduceMotion || scenePhase != .active)) { tick in
+                    // Uma única camada Canvas: neve suave e luzes, sem requisições.
+                    let time = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
+                    Canvas { context, size in
+                        guard size.width > 0, size.height > 0 else { return }
+                        let w = Double(size.width)
+                        let h = Double(size.height)
+                        for i in 0..<48 {
+                            let seed = Double(i)
+                            let speed = Double(11 + (i * 7) % 26)
+                            let phase = Double((i * 97 + 31) % 701) / 701.0
+                            let x = Double((i * 137 + 19) % 293) / 293.0 * w
+                                + 12.0 * sin(time * 0.55 + seed)
+                            let y = (phase * (h + 20.0) + (speed * time).truncatingRemainder(dividingBy: h + 20.0))
+                                .truncatingRemainder(dividingBy: h + 20.0) - 10.0
+                            let radius: CGFloat = i % 9 == 0 ? 2.0 : (i % 3 == 0 ? 1.15 : 0.65)
+                            let alpha = 0.36 + 0.52 * (0.5 + 0.5 * sin(seed + time * 0.7))
+                            let rect = CGRect(x: CGFloat(x) - radius, y: CGFloat(y) - radius,
+                                              width: radius * 2, height: radius * 2)
+                            if i % 9 == 0 {
+                                context.fill(Path(ellipseIn: rect.insetBy(dx: -1.5, dy: -1.5)),
+                                             with: .color(.white.opacity(alpha * 0.15)))
+                            }
+                            context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
+                        }
+                        // Trenó decorativo no céu, animado na mesma camada da neve.
+                        let sleigh = context.resolve(Image("ChristmasFlyingSleigh"))
+                        let sleighWidth = min(w * 0.60, 250.0)
+                        let sleighHeight = sleighWidth * Double(sleigh.size.height) / max(1.0, Double(sleigh.size.width))
+                        // Uma travessia a cada 22 s, com pausa fora da tela.
+                        let period = 22.0
+                        let travel = 13.0
+                        let elapsed = time.truncatingRemainder(dividingBy: period)
+                        if reduceMotion || elapsed < travel {
+                            let progress = reduceMotion ? 0.22 : elapsed / travel
+                            let x = reduceMotion ? w * 0.55 : w + sleighWidth - progress * (w + 2 * sleighWidth)
+                            let y = h * 0.092 + (reduceMotion ? 0.0 : 5.0 * sin(progress * .pi * 2.0))
+                            let sleighRect = CGRect(x: CGFloat(x - sleighWidth / 2),
+                                                    y: CGFloat(y - sleighHeight / 2),
+                                                    width: CGFloat(sleighWidth),
+                                                    height: CGFloat(sleighHeight))
+                            context.draw(sleigh, in: sleighRect)
+                        }
+                        // Brilho suave de Natal no topo, sem coordenadas fixas.
+                        let pulse = 0.035 + 0.045 * (0.5 + 0.5 * sin(time * 1.3))
+                        let glow = CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.13)
+                        context.fill(Path(glow), with: .linearGradient(
+                            Gradient(colors: [.red.opacity(pulse), .clear]),
+                            startPoint: .zero,
+                            endPoint: CGPoint(x: 0, y: glow.maxY)
+                        ))
+                    }
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .ignoresSafeArea(.all)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

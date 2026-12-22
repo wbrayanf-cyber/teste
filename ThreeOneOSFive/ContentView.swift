@@ -17,7 +17,7 @@ struct ContentView: View {
 
     var body: some View {
         CallProtectedDashboard()
-        // Fundo preto único, também atrás da barra de status.
+        // Fundo natalino único, também atrás da barra de status.
         .background { TeusAppBackground() }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
@@ -446,7 +446,7 @@ private struct RoyalDashboardView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             if categories.contains(where: { $0.0 == selectedCategory }) {
                 HStack(alignment: .center, spacing: 12) {
-                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione o arquivo desejado na lista." : selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
+                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione um HS." : selectedCategory == "TEXTURA" ? "Baixe as skins escolhidas antes de ativar." : selectedCategory == "HOLOGRAMA" ? "Aos 40% do carregamento, volte aqui e ative o holograma. Entre no lobby, volte aqui, desative-o e retorne ao jogo." : "Aos 40% do carregamento, volte aqui e ative o HS. Entre no lobby, volte aqui, desative-o e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
@@ -464,7 +464,7 @@ private struct RoyalDashboardView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
                 } else if listedFiles.isEmpty {
-                    Text("Nenhum arquivo disponível na aba \(selectedCategory).")
+                    Text(selectedCategory == "HOLOGRAMA" ? "Nenhum holograma disponível." : "Nenhum HS disponível.")
                         .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.vertical, 36)
@@ -479,7 +479,7 @@ private struct RoyalDashboardView: View {
                                 HStack(spacing: 14) {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
                                         .padding(2)
-                                        .frame(width: selectedCategory == "TEXTURA" ? 68 : 51, height: selectedCategory == "TEXTURA" ? 84 : 51)
+                                        .frame(width: selectedCategory == "TEXTURA" ? 80 : 47, height: selectedCategory == "TEXTURA" ? 80 : 47)
                                         .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
                                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
                                     VStack(alignment: .leading, spacing: 4) {
@@ -505,7 +505,7 @@ private struct RoyalDashboardView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: selectedCategory == "TEXTURA" ? 108 : 90, alignment: .center)
+                                .frame(height: selectedCategory == "TEXTURA" ? 100 : 82, alignment: .center)
                                 .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                                 .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
@@ -2581,11 +2581,11 @@ private struct CatalogSkinIcon: View {
         Group {
             if let photo, let image = UIImage(data: photo.jpg) {
                 Image(uiImage: image).resizable().scaledToFill()
-                    .frame(width: 60, height: 60)
+                    .frame(width: 76, height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else if texture {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 60, height: 60)
+                    .frame(width: 76, height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
