@@ -374,47 +374,28 @@ private struct RoyalDashboardView: View {
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(minimum: 0), spacing: 12),
-                    GridItem(.flexible(minimum: 0), spacing: 12),
-                    GridItem(.flexible(minimum: 0), spacing: 12)
-                ],
-                alignment: .center,
-                spacing: 24
-            ) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 4), spacing: 0) {
                 ForEach(categories, id: \.0) { item in
                     let isSelected = selectedCategory == item.0
-
                     Button {
-                        guard !isSelected else { return }
                         selectedCategory = item.0
                     } label: {
-                        VStack(spacing: 8) {
-                            Image(systemName: item.1 == "flame" ? "flame.fill" : item.1)
+                        VStack(spacing: 7) {
+                            Image(systemName: item.1)
                                 .symbolRenderingMode(.monochrome)
                                 .font(.system(size: 24, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.white)
                                 .accessibilityHidden(true)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 75)
-                                .background(
-                                    isSelected ? red : Color.black.opacity(0.50),
-                                    in: RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                        .strokeBorder(isSelected ? Color.white.opacity(0.55) : Color.white.opacity(0.13), lineWidth: 1)
-                                }
-                                .shadow(color: isSelected ? red.opacity(0.25) : .clear, radius: 8, x: 0, y: 3)
-
-                            Text(item.0)
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .tracking(1.1)
-                                .foregroundStyle(Color.white)
+                                .frame(height: 28)
+                            Text(item.0 == "FF NORMAL" ? "NORMAL" : item.0 == "FF MAX" ? "MAX" : item.0)
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.75)
+                                .minimumScaleFactor(0.65)
+                                .frame(height: 18)
+                            Rectangle()
+                                .fill(isSelected ? red : Color.white.opacity(0.12))
+                                .frame(height: 2)
                         }
+                        .foregroundStyle(isSelected ? red : Color.white)
                         .frame(maxWidth: .infinity)
                         .contentShape(Rectangle())
                     }
