@@ -298,7 +298,7 @@ private struct RoyalDashboardView: View {
             HStack(spacing: 12) {
                 statusIcon("iphone", color: red, size: 40)
                 Text("Status do iPhone")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -342,7 +342,7 @@ private struct RoyalDashboardView: View {
         .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.13), lineWidth: 1)
+                .strokeBorder(red, lineWidth: 1)
         }
     }
 
@@ -360,16 +360,16 @@ private struct RoyalDashboardView: View {
         HStack(spacing: 12) {
             statusIcon(symbol, color: iconColor, size: 33)
             Text(label)
-                .font(.system(size: 14, weight: .regular, design: .rounded))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 6)
             Text(value)
-                .font(.system(size: 14, weight: .regular, design: .rounded))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.62)
+                .minimumScaleFactor(0.8)
                 .layoutPriority(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
