@@ -268,7 +268,7 @@ private struct RoyalDashboardView: View {
     }
 
 
-    private var iphoneModelName: String {
+    private var iphoneModelIdentifier: String {
         var systemInfo = utsname()
         uname(&systemInfo)
         let machine = systemInfo.machine
@@ -276,21 +276,7 @@ private struct RoyalDashboardView: View {
             let chars = bytes.bindMemory(to: CChar.self)
             return String(cString: chars.baseAddress!)
         }
-        let models: [String: String] = [
-            "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
-            "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
-            "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",
-            "iPhone11,2": "iPhone XS", "iPhone11,4": "iPhone XS Max", "iPhone11,6": "iPhone XS Max", "iPhone11,8": "iPhone XR",
-            "iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro", "iPhone12,5": "iPhone 11 Pro Max", "iPhone12,8": "iPhone SE (2ª geração)",
-            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12", "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
-            "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13", "iPhone14,6": "iPhone SE (3ª geração)", "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
-            "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max", "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
-            "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
-            "iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max", "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus", "iPhone17,5": "iPhone 16e",
-            "iPhone18,1": "iPhone 17 Pro", "iPhone18,2": "iPhone 17 Pro Max", "iPhone18,3": "iPhone 17", "iPhone18,4": "iPhone Air",
-            "i386": "iPhone (simulador)", "x86_64": "iPhone (simulador)", "arm64": "iPhone (simulador)"
-        ]
-        return models[identifier] ?? identifier
+        return identifier
     }
 
     private var dispositivoSuportado: Bool {
@@ -305,97 +291,90 @@ private struct RoyalDashboardView: View {
 
     private var statusPanel: some View {
         let supportColor: Color = dispositivoSuportado ? .green : red
+        let version = AppInfo.versionTuple
+        let systemVersion = "\(version.major).\(version.minor).\(version.patch)"
+
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 11) {
-                Image(systemName: "iphone.gen3")
-                    .font(.system(size: 25, weight: .medium))
-                    .foregroundStyle(red)
-                    .frame(width: 47, height: 47)
-                    .background(Color(red: 0.16, green: 0.025, blue: 0.035),
-                                in: RoundedRectangle(cornerRadius: 12))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Meu dispositivo")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color(white: 0.65))
-                    Text(iphoneModelName)
-                        .font(.system(size: 19, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                }
-                .layoutPriority(1)
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 4)
-                Button { showSupport = true } label: {
-                    Text(dispositivoSuportado ? "Suportado" : "Não suportado")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(supportColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(supportColor.opacity(0.12), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(dispositivoSuportado ? "Dispositivo suportado" : "Dispositivo não suportado")
+            HStack(spacing: 12) {
+                statusIcon("iphone.gen3", color: red, size: 40)
+                Text("Status do iPhone")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
             }
+            .padding(.bottom, 2)
 
-            Rectangle()
-                .fill(Color.white.opacity(0.10))
-                .frame(height: 1)
-                .accessibilityHidden(true)
+            deviceInfoRow("apple.logo", "iOS", systemVersion,
+                          iconColor: red)
+            deviceInfoRow("iphone.gen3", "Device", iphoneModelIdentifier,
+                          iconColor: red)
 
-            deviceInfoRow("gearshape", "Versão iOS", UIDevice.current.systemVersion,
-                          iconColor: Color(white: 0.72), valueColor: .white)
+            Button { showSupport = true } label: {
+                deviceInfoRow("checkmark.shield.fill", "Suporte",
+                              dispositivoSuportado ? "Suportado" : "Não suportado",
+                              iconColor: supportColor, valueColor: supportColor)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Toque para ver detalhes de suporte.")
 
             if licenseIsLifetime {
-                deviceInfoRow("key.fill", "Validade", "Vitalícia",
-                              iconColor: .green, valueColor: .green)
+                deviceInfoRow("key.fill", "Licença", "Vitalícia",
+                              iconColor: .yellow, valueColor: .green)
             } else if let deadline = licenseExpiry {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                    let validityColor: Color = seconds <= 86400 ? red : .green
+                    let validityColor: Color = seconds > 0 ? .green : red
                     let remaining = String(format: "%dd %02dh %02dm %02ds",
                                            seconds / 86400, (seconds % 86400) / 3600,
                                            (seconds % 3600) / 60, seconds % 60)
-                    deviceInfoRow("key.fill", "Validade", remaining,
-                                  iconColor: .green, valueColor: validityColor)
+                    deviceInfoRow("key.fill", "Licença", remaining,
+                                  iconColor: .yellow, valueColor: validityColor)
                 }
             } else {
-                deviceInfoRow("key.fill", "Validade", "—",
-                              iconColor: .green, valueColor: Color(white: 0.65))
+                deviceInfoRow("key.fill", "Licença", "—",
+                              iconColor: .yellow)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(Color.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 18))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(Color(red: 0.22, green: 0.12, blue: 0.13), lineWidth: 1)
-        }
+        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func statusIcon(_ symbol: String, color: Color, size: CGFloat) -> some View {
+        Image(systemName: symbol)
+            .symbolRenderingMode(.monochrome)
+            .font(.system(size: size * 0.48, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 11))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(color.opacity(0.24), lineWidth: 1)
+            }
+            .accessibilityHidden(true)
     }
 
     private func deviceInfoRow(_ symbol: String, _ label: String, _ value: String,
-                               iconColor: Color, valueColor: Color) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(iconColor)
-                .frame(width: 22)
-                .accessibilityHidden(true)
+                               iconColor: Color, valueColor: Color = .white) -> some View {
+        HStack(spacing: 12) {
+            statusIcon(symbol, color: iconColor, size: 33)
             Text(label)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color(white: 0.72))
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 6)
             Text(value)
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 14, weight: .regular))
                 .monospacedDigit()
                 .foregroundStyle(valueColor)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.62)
                 .layoutPriority(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
@@ -408,7 +387,7 @@ private struct RoyalDashboardView: View {
                     GridItem(.flexible(minimum: 0), spacing: 12)
                 ],
                 alignment: .center,
-                spacing: 10
+                spacing: 24
             ) {
                 ForEach(categories, id: \.0) { item in
                     let isSelected = selectedCategory == item.0
@@ -417,27 +396,33 @@ private struct RoyalDashboardView: View {
                         guard !isSelected else { return }
                         selectedCategory = item.0
                     } label: {
-                        VStack(spacing: 7) {
-                            Image(systemName: item.1 == "flame" && isSelected ? "flame.fill" : item.1)
+                        VStack(spacing: 8) {
+                            Image(systemName: item.1 == "flame" ? "flame.fill" : item.1)
                                 .symbolRenderingMode(.monochrome)
-                                .font(.system(size: 21, weight: .semibold))
+                                .font(.system(size: 24, weight: .semibold))
+                                .foregroundStyle(Color.white)
                                 .accessibilityHidden(true)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 75)
+                                .background(
+                                    isSelected ? red : Color.black.opacity(0.50),
+                                    in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                        .strokeBorder(isSelected ? Color.white.opacity(0.55) : Color.white.opacity(0.13), lineWidth: 1)
+                                }
+                                .shadow(color: isSelected ? red.opacity(0.25) : .clear, radius: 8, x: 0, y: 3)
 
                             Text(item.0)
-                                .font(.system(size: 11, weight: .bold))
-                                .tracking(0.65)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .tracking(1.1)
+                                .foregroundStyle(Color.white)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                         }
-                        .foregroundStyle(isSelected ? Color.white : Color(white: 0.58))
-                        .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 72)
-                        .background(
-                            isSelected ? Color(red: 1, green: 0, blue: 0) : Color.black.opacity(0.65),
-                            in: RoundedRectangle(cornerRadius: 17, style: .continuous)
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -446,7 +431,7 @@ private struct RoyalDashboardView: View {
             .frame(maxWidth: .infinity, alignment: .center)
             if categories.contains(where: { $0.0 == selectedCategory }) {
                 HStack(alignment: .center, spacing: 12) {
-                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione um HS." : selectedCategory == "TEXTURA" ? "Baixe as skins escolhidas antes de ativar." : selectedCategory == "HOLOGRAMA" ? "Aos 40% do carregamento, volte aqui e ative o holograma. Entre no lobby, volte aqui, desative-o e retorne ao jogo." : "Aos 40% do carregamento, volte aqui e ative o HS. Entre no lobby, volte aqui, desative-o e retorne ao jogo.")
+                    Text(selectedCategory == "AP" || selectedCategory == "OUTROS" ? "Selecione o HS que deseja ativar." : selectedCategory == "TEXTURA" ? "Baixe as skins dos personagens escolhidos antes de ativar a textura." : selectedCategory == "HOLOGRAMA" ? "Aos 40% do carregamento, volte aqui e ative o holograma. Retorne ao jogo e aguarde chegar ao lobby. Depois, desative o holograma e volte ao jogo." : "Aos 40% do carregamento, volte aqui e ative o HS. Retorne ao jogo e aguarde chegar ao lobby. Depois, desative o HS e volte ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color(white: 0.90))
                         .multilineTextAlignment(.leading)
