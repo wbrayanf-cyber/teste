@@ -126,7 +126,7 @@ private struct RoyalDashboardView: View {
         libraryItems: [PatchLibraryItem]
     ) -> [String: [ListedFile]] {
         guard !Task.isCancelled else { return [:] }
-        let categoryNames = ["FF NORMAL", "FF MAX", "AP", "HOLOGRAMA", "TEXTURA", "OUTROS"]
+        let categoryNames = ["FF NORMAL", "FF MAX", "AP", "TEXTURA", "OUTROS"]
         let normalAsset = "assetindexer.dpzcmlmuumo4oalw5h6onbhz1ei~3d"
         let maxAsset = "assetindexer.jv5ox4jagwmtes~2bqunuamjqr5s8~3d"
         var rows = Dictionary(uniqueKeysWithValues: categoryNames.map { ($0, [ListedFile]()) })
@@ -151,8 +151,7 @@ private struct RoyalDashboardView: View {
                     if component == Substring(maxAsset) { targets.insert("FF MAX") }
                 }
             }
-            if paths.contains(where: Self.isHologramPath) { targets.insert("HOLOGRAMA") }
-            else if Self.isTexturePackage(paths) { targets.insert("TEXTURA") }
+            if Self.isTexturePackage(paths) { targets.insert("TEXTURA") }
             return targets
         }
 
@@ -165,11 +164,11 @@ private struct RoyalDashboardView: View {
                   let project = existing.project else { continue }
             let url = entry.url
             let baseName = url.deletingPathExtension().lastPathComponent
-            // A Holograma suffix explicitly selects that category; other
-            // filenames retain the existing path-based classification.
+            // The Holograma tab is hidden; keep its named files out of other tabs.
             let namedHologram = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased().hasSuffix("holograma")
-            let targets: Set<String> = namedHologram ? ["HOLOGRAMA"] : categoriesForProject(project)
+            guard !namedHologram else { continue }
+            let targets = categoriesForProject(project)
             guard !targets.isEmpty else { continue }
             let name = cleanPatchName(baseName.replacingOccurrences(of: " APOSTADO", with: ""))
             let row = ListedFile(sourceName: url.lastPathComponent, id: "project-\(existing.id)", name: name)
@@ -204,7 +203,7 @@ private struct RoyalDashboardView: View {
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String)] = [
         ("FF NORMAL", "flame.fill"), ("FF MAX", "flame.fill"),
-        ("HOLOGRAMA", "wand.and.stars"), ("TEXTURA", "shippingbox.fill")
+        ("TEXTURA", "shippingbox.fill")
     ]
 
     var body: some View {
@@ -379,7 +378,7 @@ private struct RoyalDashboardView: View {
 
     private var categoryPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: 4), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: categories.count), spacing: 0) {
                 ForEach(categories, id: \.0) { item in
                     let isSelected = selectedCategory == item.0
                     Button {
@@ -409,7 +408,7 @@ private struct RoyalDashboardView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "TEXTURA" {
                 HStack(alignment: .center, spacing: 12) {
                     Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -422,7 +421,7 @@ private struct RoyalDashboardView: View {
                 .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
             }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "HOLOGRAMA" || selectedCategory == "TEXTURA" {
+            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "TEXTURA" {
                 if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
                     ProgressView("Carregando arquivos…")
                         .tint(.red)
@@ -738,8 +737,8 @@ private struct RoyalDashboardView: View {
             && !isHologramPath(normalized)
     }
 
-    // A package containing a hologram target belongs to Holograma, even if
-    // another target in the same package is within the texture directory.
+    // Keep hologram targets out of the texture category, even when another
+    // target in the same package is within the texture directory.
     private nonisolated static func isTexturePackage(_ paths: [String]) -> Bool {
         !paths.contains(where: isHologramPath) && paths.contains(where: isTextureDirectory)
     }
