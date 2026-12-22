@@ -163,10 +163,15 @@ private struct RoyalDashboardView: View {
             guard let existing = installedByID[entry.summary.packageID],
                   existing.packageDigest == entry.digest,
                   let project = existing.project else { continue }
-            let targets = categoriesForProject(project)
-            guard !targets.isEmpty else { continue }
             let url = entry.url
-            let name = cleanPatchName(url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: " APOSTADO", with: ""))
+            let baseName = url.deletingPathExtension().lastPathComponent
+            // A Holograma suffix explicitly selects that category; other
+            // filenames retain the existing path-based classification.
+            let namedHologram = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased().hasSuffix("holograma")
+            let targets: Set<String> = namedHologram ? ["HOLOGRAMA"] : categoriesForProject(project)
+            guard !targets.isEmpty else { continue }
+            let name = cleanPatchName(baseName.replacingOccurrences(of: " APOSTADO", with: ""))
             let row = ListedFile(sourceName: url.lastPathComponent, id: "project-\(existing.id)", name: name)
             for target in targets { rows[target, default: []].append(row) }
         }
