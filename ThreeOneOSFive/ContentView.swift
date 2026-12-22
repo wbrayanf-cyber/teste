@@ -18,7 +18,7 @@ struct ContentView: View {
     var body: some View {
         CallProtectedDashboard()
         // Fundo natalino único, também atrás da barra de status.
-        .background { TeusChristmasSky() }
+        .background { TeusChristmasSky(paused: showChat || showSettings) }
         .safeAreaInset(edge: .top, spacing: 0) {
             HStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -433,11 +433,13 @@ private struct RoyalDashboardView: View {
                         ForEach(listedFiles) { file in
                             let photo = selectedCategory == "TEXTURA" ? recursos.skin(file.sourceName) : nil
                             let title = photo?.titulo ?? ""
+                            let isActive = isListedFileActive(file)
                             Button {
                                 activateListedFile(file)
                             } label: {
                                 HStack(spacing: 14) {
                                     CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
+                                        .equatable()
                                         .padding(2)
                                         .frame(width: selectedCategory == "TEXTURA" ? 88 : 47, height: selectedCategory == "TEXTURA" ? 108 : 47)
                                         .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
@@ -457,9 +459,9 @@ private struct RoyalDashboardView: View {
                                             .foregroundStyle(red)
                                     }
                                     Spacer(minLength: 4)
-                                    Image(systemName: isListedFileActive(file) ? "checkmark.circle.fill" : "circle")
+                                    Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 27, weight: .medium))
-                                        .foregroundStyle(isListedFileActive(file) ? red : Color(white: 0.21))
+                                        .foregroundStyle(isActive ? red : Color(white: 0.21))
                                         .fixedSize()
                                 }
                                 .padding(.horizontal, 14)
@@ -469,21 +471,9 @@ private struct RoyalDashboardView: View {
                                 .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
                                 .contentShape(RoundedRectangle(cornerRadius: 20))
                                 .overlay {
-                                    TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { timeline in
-                                        let angle = Angle.degrees(SharedLEDClock.phase(at: timeline.date) * 360)
-                                        let led = AngularGradient(
-                                            gradient: Gradient(stops: [
-                                                .init(color: outline, location: 0),
-                                                .init(color: outline, location: 0.79),
-                                                .init(color: red.opacity(0.65), location: 0.88),
-                                                .init(color: red.opacity(0.85), location: 0.92),
-                                                .init(color: outline, location: 1)
-                                            ]), center: .center, angle: angle)
-                                        RoundedRectangle(cornerRadius: 20)
-                                            .strokeBorder(led, lineWidth: 1.2)
-                                            .shadow(color: .red.opacity(0.15), radius: 1.5)
-                                    }
-                                    .allowsHitTesting(false)
+                                    RoundedRectangle(cornerRadius: 20)
+                                        .strokeBorder(isActive ? red.opacity(0.8) : outline, lineWidth: 1.2)
+                                        .allowsHitTesting(false)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -771,12 +761,6 @@ private struct RoyalDashboardView: View {
     }
 
 
-}
-
-private enum SharedLEDClock {
-    static func phase(at date: Date) -> Double {
-        date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.0) / 3.0
-    }
 }
 
 
@@ -1422,7 +1406,7 @@ struct TeusChatView: View {
                 Color.clear.frame(height:1).id("chat-bottom")
             }.padding(.horizontal,12).padding(.vertical,12)
         }.scrollDismissesKeyboard(.interactively)
-        .background { TCConversationWallpaper(light:useLight) }
+        .background { TCConversationWallpaper(light:useLight).equatable() }
     }
 
     var body: some View {
@@ -1580,15 +1564,7 @@ struct TeusChatView: View {
             }
     }
     private func avatarView(_ encoded: String?, name: String, color: Color, size: CGFloat) -> some View {
-        Group {
-            if let encoded, let bytes = Data(base64Encoded:encoded), let image = UIImage(data:bytes) {
-                Image(uiImage:image).resizable().scaledToFill()
-            } else if name.isEmpty {
-                Image(systemName:"person.crop.circle").resizable().scaledToFit().foregroundStyle(.white)
-            } else {
-                Text(String(name.prefix(1)).uppercased()).font(.system(size:size*0.42,weight:.bold)).foregroundStyle(.white)
-            }
-        }.frame(width:size,height:size).background(color.opacity(0.8),in:Circle()).clipShape(Circle())
+        TCAvatarView(encoded: encoded, name: name, color: color, size: size).equatable()
     }
     private func messageRow(_ m:TCMessage) -> some View {
         let highlightAdmin = m.is_admin == 1 && !m.mine && !model.isAdmin
@@ -2470,7 +2446,26 @@ private struct CommunityLinksButton: View {
     }
 }
 
-private struct TCConversationWallpaper: View {
+private struct TCAvatarView: View, Equatable {
+    let encoded: String?
+    let name: String
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let encoded, let bytes = Data(base64Encoded:encoded), let image = UIImage(data:bytes) {
+                Image(uiImage:image).resizable().scaledToFill()
+            } else if name.isEmpty {
+                Image(systemName:"person.crop.circle").resizable().scaledToFit().foregroundStyle(.white)
+            } else {
+                Text(String(name.prefix(1)).uppercased()).font(.system(size:size*0.42,weight:.bold)).foregroundStyle(.white)
+            }
+        }.frame(width:size,height:size).background(color.opacity(0.8),in:Circle()).clipShape(Circle())
+    }
+}
+
+private struct TCConversationWallpaper: View, Equatable {
     let light: Bool
     private static let icons = [
         "gamecontroller", "star", "paperplane", "bubble.left", "crown",
@@ -2513,9 +2508,17 @@ private struct TCConversationWallpaper: View {
 }
 
 
-private struct CatalogSkinIcon: View {
+private struct CatalogSkinIcon: View, Equatable {
     let photo: RecursosOnlineSync.SkinPhoto?
     let texture: Bool
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.texture == rhs.texture &&
+        lhs.photo?.nome == rhs.photo?.nome &&
+        lhs.photo?.rev == rhs.photo?.rev &&
+        lhs.photo?.jpg == rhs.photo?.jpg
+    }
+
     var body: some View {
         Group {
             if let photo, let image = UIImage(data: photo.jpg) {

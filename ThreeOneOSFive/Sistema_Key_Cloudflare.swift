@@ -823,8 +823,13 @@ struct ChristmasWordmark: View {
 }
 
 struct TeusChristmasSky: View {
+    var paused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+
+    init(paused: Bool = false) {
+        self.paused = paused
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -835,15 +840,15 @@ struct TeusChristmasSky: View {
                     .interpolation(.high)
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0,
-                                        paused: reduceMotion || scenePhase != .active)) { tick in
+                TimelineView(.animation(minimumInterval: 1.0 / 15.0,
+                                        paused: paused || reduceMotion || scenePhase != .active)) { tick in
                     // Uma única camada Canvas: neve suave e luzes, sem requisições.
                     let time = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
                     Canvas { context, size in
                         guard size.width > 0, size.height > 0 else { return }
                         let w = Double(size.width)
                         let h = Double(size.height)
-                        for i in 0..<66 {
+                        for i in 0..<40 {
                             let seed = Double(i)
                             let speed = Double(11 + (i * 7) % 26)
                             let phase = Double((i * 97 + 31) % 701) / 701.0
