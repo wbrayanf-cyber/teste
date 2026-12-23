@@ -457,30 +457,41 @@ struct LicenseGateCloudflare<Content: View>: View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 24) {
-                    VStack(spacing: 7) {
-                        ExternalLoginPortal()
+                    VStack(spacing: 9) {
+                        ExternalLoginEclipse()
                         Text("EXTERNAL")
-                            .font(.custom("AvenirNext-HeavyItalic", size: 30))
-                            .tracking(0.2)
+                            .font(.custom("AvenirNext-HeavyItalic", size: 34))
+                            .tracking(0.35)
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
+                        HStack(spacing: 3) {
+                            Rectangle()
+                                .fill(LinearGradient(colors: [.clear, .red], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 48, height: 1)
+                            Rectangle()
+                                .fill(Color.red)
+                                .frame(width: 5, height: 5)
+                                .rotationEffect(.degrees(45))
+                            Rectangle()
+                                .fill(LinearGradient(colors: [.red, .clear], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 48, height: 1)
+                        }
+                        .accessibilityHidden(true)
                     }
                     .accessibilityElement(children: .combine)
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Código de acesso")
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color(white: 0.76))
                         HStack(spacing: 12) {
                             Image(systemName: "key.fill")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.red)
                                 .accessibilityHidden(true)
-                            TextField("Digite seu código", text: $key)
+                            TextField("Digite sua chave", text: $key)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled(true)
                                 .focused($accessFieldFocused)
+                                .accessibilityLabel("Código de acesso")
                                 .foregroundStyle(.white)
                                 .disabled(busy)
                                 .onSubmit { submit() }
@@ -809,55 +820,103 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// One native timeline for the rotating energy portal.
-private struct ExternalLoginPortal: View {
+// A single native canvas for the eclipse, stars and crown.
+private struct ExternalLoginEclipse: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+
+    private let scarlet = Color(red: 1, green: 0.035, blue: 0.075)
+    private let ember = Color(red: 1, green: 0.28, blue: 0.12)
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0,
                                 paused: reduceMotion || scenePhase != .active)) { tick in
             let t = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
                 .truncatingRemainder(dividingBy: 1200)
-            let pulse = 0.5 + 0.5 * sin(t * 1.5)
-            let red = Color(red: 0.96, green: 0.055, blue: 0.13)
-            ZStack {
-                Canvas { context, size in
-                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                    let bounds = Path(CGRect(origin: .zero, size: size))
-                    context.fill(bounds, with: .radialGradient(
-                        Gradient(colors: [red.opacity(0.16 + 0.08 * pulse), .clear]),
-                        center: center, startRadius: 8, endRadius: 113))
-                    for i in 0..<4 {
-                        let radius = CGFloat(43 + i * 15)
-                        let angle = t * (i.isMultiple(of: 2) ? 23 : -16) + Double(i) * 25
-                        for j in 0..<4 {
-                            var arc = Path()
-                            let start = angle + Double(j) * 90 + 8
-                            arc.addArc(center: center, radius: radius,
-                                       startAngle: .degrees(start), endAngle: .degrees(start + 62),
-                                       clockwise: false)
-                            context.stroke(arc, with: .color(red.opacity(i.isMultiple(of: 2) ? 0.24 : 0.40)),
-                                           style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
-                        }
-                        var highlight = Path()
-                        highlight.addArc(center: center, radius: radius,
-                                         startAngle: .degrees(angle + 18),
-                                         endAngle: .degrees(angle + 50), clockwise: false)
-                        context.stroke(highlight, with: .color(red.opacity(0.24)),
-                                       style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                        context.stroke(highlight, with: .color(red.opacity(0.95)),
-                                       style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
-                    }
+            let pulse = 0.5 + 0.5 * sin(t * .pi / 3)
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let radius = min(size.width, size.height) * 0.355
+                let bounds = Path(CGRect(origin: .zero, size: size))
+                let hotSpot = CGPoint(x: center.x + radius * 0.70,
+                                      y: center.y - radius * 0.68)
+                context.fill(bounds, with: .radialGradient(
+                    Gradient(colors: [scarlet.opacity(0.20 + 0.09 * pulse), .clear]),
+                    center: hotSpot, startRadius: 1, endRadius: radius * 1.30))
+
+                // A small deterministic star field, no per-star view or timer.
+                for i in 0..<48 {
+                    let x = CGFloat((i * 73 + 29) % 257) / 257 * size.width
+                    let phase = (Double(i * 47 % 251) / 251 + t * 0.005)
+                        .truncatingRemainder(dividingBy: 1)
+                    let y = CGFloat(phase) * size.height
+                    let distance = hypot(x - center.x, y - center.y)
+                    guard distance > radius * 1.025 else { continue }
+                    let twinkle = 0.5 + 0.5 * sin(t * .pi / 2 + Double(i) * 1.23)
+                    let edge = max(0, min(1, min(y, size.height - y) / 18))
+                    let opacity = (0.12 + 0.60 * twinkle) * Double(edge)
+                    let dot = i.isMultiple(of: 9) ? CGFloat(1.7) : CGFloat(0.85)
+                    context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: dot, height: dot)),
+                                 with: .color((i.isMultiple(of: 9) ? ember : scarlet).opacity(opacity)))
                 }
-                Image(systemName: "crown")
-                    .font(.system(size: 45, weight: .semibold))
-                    .foregroundStyle(Color(red: 1, green: 0.17, blue: 0.24))
-                    .shadow(color: red.opacity(0.65), radius: 3)
-                    .shadow(color: red.opacity(0.35 + 0.35 * pulse), radius: 11)
-                    .scaleEffect(1 + 0.035 * pulse)
+
+                let disk = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
+                                                  width: radius * 2, height: radius * 2))
+                context.fill(disk, with: .color(.black))
+                context.stroke(disk, with: .color(scarlet.opacity(0.16)), lineWidth: 0.7)
+
+                // Luminous crescent stays on the upper-right edge of the eclipse.
+                let sweep = 5 * sin(t * .pi / 6)
+                for i in 0..<54 {
+                    let fraction = Double(i) / 53
+                    let intensity = pow(sin(fraction * .pi), 1.7)
+                    var rim = Path()
+                    let start = -120 + fraction * 166 + sweep
+                    rim.addArc(center: center, radius: radius, startAngle: .degrees(start),
+                               endAngle: .degrees(start + 3.6), clockwise: false)
+                    context.stroke(rim, with: .color(scarlet.opacity(intensity * (0.09 + pulse * 0.05))),
+                                   style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                    context.stroke(rim, with: .color(scarlet.opacity(intensity * 0.35)),
+                                   style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    context.stroke(rim, with: .color(ember.opacity(intensity * 0.98)),
+                                   style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
+                }
+                let glintAngle = (-38 + sweep) * Double.pi / 180
+                let glint = CGPoint(x: center.x + radius * CGFloat(cos(glintAngle)),
+                                    y: center.y + radius * CGFloat(sin(glintAngle)))
+                context.fill(bounds, with: .radialGradient(
+                    Gradient(colors: [Color.white.opacity(0.55 + 0.22 * pulse),
+                                      ember.opacity(0.50), scarlet.opacity(0.12), .clear]),
+                    center: glint, startRadius: 0, endRadius: 19))
+
+                // Original low-profile red crown insignia with a separate base.
+                let w: CGFloat = 68
+                let h: CGFloat = 38
+                let o = CGPoint(x: center.x - w / 2, y: center.y - h / 2)
+                func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                    CGPoint(x: o.x + x * w, y: o.y + y * h)
+                }
+                var crown = Path()
+                crown.move(to: point(0, 0.35))
+                crown.addQuadCurve(to: point(0.31, 0.66), control: point(0.16, 0.42))
+                crown.addQuadCurve(to: point(0.5, 0.03), control: point(0.44, 0.43))
+                crown.addQuadCurve(to: point(0.69, 0.66), control: point(0.56, 0.43))
+                crown.addQuadCurve(to: point(1, 0.35), control: point(0.84, 0.42))
+                crown.addLine(to: point(0.82, 0.88))
+                crown.addQuadCurve(to: point(0.18, 0.88), control: point(0.5, 0.69))
+                crown.closeSubpath()
+                context.stroke(crown, with: .color(scarlet.opacity(0.13 + 0.10 * pulse)),
+                               style: StrokeStyle(lineWidth: 5, lineJoin: .round))
+                context.fill(crown, with: .linearGradient(
+                    Gradient(colors: [ember, scarlet, Color(red: 0.58, green: 0, blue: 0.03)]),
+                    startPoint: point(0.5, 0), endPoint: point(0.5, 1)))
+                var base = Path()
+                base.move(to: point(0.16, 0.98))
+                base.addQuadCurve(to: point(0.84, 0.98), control: point(0.5, 0.80))
+                context.stroke(base, with: .color(scarlet.opacity(0.9)),
+                               style: StrokeStyle(lineWidth: 2, lineCap: .round))
             }
-            .frame(width: 218, height: 218)
+            .frame(width: 260, height: 260)
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
