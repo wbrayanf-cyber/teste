@@ -38,10 +38,24 @@ extension EnvironmentValues {
     }
 }
 
+private struct LicenseSessionKey: EnvironmentKey {
+    static let defaultValue = ""
+}
+
+extension EnvironmentValues {
+    var licenseSessionKey: String {
+        get { self[LicenseSessionKey.self] }
+        set { self[LicenseSessionKey.self] = newValue }
+    }
+}
+
 /// Gate de licenciamento independente para apps SwiftUI convencionais.
 /// Use: LicenseGateCloudflare { SuaTelaPrincipal() }
 struct LicenseGateCloudflare<Content: View>: View {
-    @AppStorage("license.savedKey") private var savedKey = ""
+    @AppStorage("license.savedKey") private var rememberedKey = ""
+    @AppStorage("license.rememberKey") private var rememberKey = true
+    @State private var savedKey = ""
+    @State private var showLicenseKey = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
@@ -195,6 +209,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     .accessibilityIdentifier("ipaUpdateNotice")
             } else if authorized {
                 content()
+                    .environment(\.licenseSessionKey, savedKey)
                     .environment(\.licenseExpiry, expiryDate)
                     .environment(\.licenseIsLifetime, expiryDate == nil)
                     .environment(\.licenseActiveUsers, activeUsersText)
@@ -203,6 +218,9 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
         }
         .task {
+            guard !authorized else { return }
+            if !rememberKey { rememberedKey = "" }
+            savedKey = rememberKey ? rememberedKey : ""
             key = savedKey
             if !savedKey.isEmpty {
                 await validate(savedKey)
@@ -226,6 +244,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     ProtectedOnlineStorage.lock()
                     authorized = false
                     savedKey = ""
+                    rememberedKey = ""
                     motivoLogin = "expired"
                     message = "Chave expirada"
                     return
@@ -431,7 +450,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity, minHeight: 46)
-                            .background(Color.red, in: RoundedRectangle(cornerRadius: 11))
+                            .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 11))
                     }
                     .buttonStyle(.plain)
                     if !update.required {
@@ -456,89 +475,107 @@ struct LicenseGateCloudflare<Content: View>: View {
     private var loginScreen: some View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    ExternalChristmasWordmark()
-                        .padding(.bottom, 12)
+                VStack(spacing: 12) {
+                    ExternalPurpleWordmark()
+                        .padding(.bottom, 18)
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.red)
-                                .accessibilityHidden(true)
-                            TextField("Digite sua chave", text: $key)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled(true)
-                                .focused($accessFieldFocused)
-                                .accessibilityLabel("Código de acesso")
-                                .foregroundStyle(.white)
-                                .disabled(busy)
-                                .onSubmit { submit() }
-                        }
-                        .padding(.horizontal, 15)
-                        .frame(height: 52)
-                        .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 13)
-                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.82) : Color(white: 0.25), lineWidth: 1)
-                        }
-
-                        Button(action: submit) {
-                            HStack {
-                                Spacer()
-                                if busy {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Text("Entrar")
-                                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                                }
-                                Spacer()
+                    HStack(spacing: 12) {
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(AppTheme.accent)
+                            .accessibilityHidden(true)
+                        Group {
+                            if showLicenseKey {
+                                TextField("Digite sua chave", text: $key)
+                            } else {
+                                SecureField("Digite sua chave", text: $key)
                             }
-                            .foregroundStyle(.white)
-                            .frame(height: 52)
-                            .background(
-                                LinearGradient(colors: [Color(red: 0.96, green: 0.035, blue: 0.085),
-                                                        Color(red: 0.67, green: 0.012, blue: 0.045)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 13)
-                            )
-                            .shadow(color: Color.red.opacity(0.20), radius: 10, y: 3)
+                        }
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled(true)
+                        .focused($accessFieldFocused)
+                        .accessibilityLabel("Chave de licença")
+                        .foregroundStyle(.white)
+                        .disabled(busy)
+                        .onSubmit { submit() }
+                        Button {
+                            showLicenseKey.toggle()
+                        } label: {
+                            Image(systemName: showLicenseKey ? "eye.slash" : "eye")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Color(white: 0.60))
+                                .frame(width: 36, height: 44)
                         }
                         .buttonStyle(.plain)
-                        .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                        if let contact = URL(string: "https://wa.me/5521979011092") {
-                            Link(destination: contact) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "bubble.left.fill")
-                                        .foregroundStyle(Color(red: 0.22, green: 0.82, blue: 0.40))
-                                        .accessibilityHidden(true)
-                                    Text("Adquirir acesso")
-                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    Image(systemName: "arrow.up.right")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .accessibilityHidden(true)
-                                }
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 45)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Adquirir acesso pelo WhatsApp")
-                        }
-                        if !message.isEmpty { avisoLogin }
+                        .accessibilityLabel(showLicenseKey ? "Ocultar chave" : "Mostrar chave")
                     }
-                    .padding(18)
-                    .frame(maxWidth: 354)
+                    .padding(.horizontal, 16)
+                    .frame(height: 46)
+                    .background(Color(white: 0.065), in: RoundedRectangle(cornerRadius: 15))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15)
+                            .strokeBorder(accessFieldFocused ? AppTheme.accent : Color(white: 0.23), lineWidth: 1)
+                    }
 
-                    ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
+                    Button(action: submit) {
+                        Group {
+                            if busy {
+                                ProgressView().tint(.white)
+                            } else {
+                                Text("Entrar")
+                                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            LinearGradient(colors: [Color(red: 0.64, green: 0.24, blue: 0.98),
+                                                    Color(red: 0.40, green: 0.09, blue: 0.72)],
+                                           startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 15)
+                        )
+                        .opacity(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    if let contact = URL(string: "https://wa.me/5589974005791") {
+                        Link(destination: contact) {
+                            HStack(spacing: 7) {
+                                Image(systemName: "bubble.left.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .accessibilityHidden(true)
+                                Text("Adquirir acesso")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 15)
+                            .frame(height: 34)
+                            .background(
+                                LinearGradient(colors: [Color(red: 0.64, green: 0.24, blue: 0.98),
+                                                        Color(red: 0.44, green: 0.13, blue: 0.78)],
+                                               startPoint: .leading, endPoint: .trailing),
+                                in: Capsule()
+                            )
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Adquirir acesso pelo WhatsApp")
+                    }
+
+                    if !message.isEmpty { avisoLogin }
                 }
-                .padding(24)
-                .frame(maxWidth: 440, minHeight: geometry.size.height)
+                .padding(.horizontal, 26)
+                .padding(.vertical, 22)
+                .frame(maxWidth: 330, minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)
             }
         }
-        .background { ExternalChristmasLoginBackground().ignoresSafeArea() }
+        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
 
@@ -584,6 +621,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         expiryDate = nil
         syncSessionTag = nil
         savedKey = ""
+        rememberedKey = ""
         motivoLogin = reason
         switch reason {
         case "blocked": message = "Chave bloqueada"
@@ -685,6 +723,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 authorized = false
                 expiryDate = nil
                 savedKey = ""
+                rememberedKey = ""
                 motivoLogin = result.motivo ?? ""
                 switch motivoLogin {
                 case "blocked": message = "Chave bloqueada"
@@ -709,6 +748,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
+                    rememberedKey = ""
                     message = "O servidor não retornou uma validade válida."
                     return
                 }
@@ -719,6 +759,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
+                    rememberedKey = ""
                     motivoLogin = "expired"
                     message = "Chave expirada"
                     return
@@ -775,6 +816,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             if let count = result.activeUsers, count >= 0 { activeUsersText = String(count) }
             expiryDate = deadline
             savedKey = value
+            rememberedKey = rememberKey ? value : ""
             key = value
             message = ""
             authorized = true
@@ -799,62 +841,18 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Original Christmas edition artwork, rendered once as a bounded image.
-private struct ExternalChristmasWordmark: View {
+private struct ExternalPurpleWordmark: View {
     var body: some View {
-        Image("ChristmasExternalWordmark")
+        Image("AstroLoginArtwork")
             .resizable()
-            .scaledToFit()
-            .frame(maxWidth: 340)
-            .frame(height: 120)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("External")
-    }
-}
-
-// Original Christmas wallpaper with Santa walking on the snowy ground.
-// Decorative animation is separate from login controls and pauses off-screen.
-struct ExternalChristmasLoginBackground: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
-            let santaHeight = min(height * 0.19, 166)
-            ZStack {
-                Color.black
-                Image("ChristmasWallpaper")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: width, height: height)
-                    .clipped()
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0,
-                                        paused: reduceMotion || scenePhase != .active)) { tick in
-                    let time = tick.date.timeIntervalSinceReferenceDate
-                    let phase = time.truncatingRemainder(dividingBy: 16) / 16
-                    let movingRight = phase < 0.5
-                    let position = movingRight ? phase * 2 : (1 - phase) * 2
-                    let x = reduceMotion ? width * 0.50 : width * (0.30 + 0.40 * CGFloat(position))
-                    let step = reduceMotion ? 0.0 : sin(time * .pi * 2.0)
-                    let ground = height * 0.975
-                    Image("ChristmasSantaGround")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: santaHeight)
-                        .scaleEffect(x: reduceMotion || movingRight ? 1 : -1,
-                                     y: 1 + CGFloat(step) * 0.008,
-                                     anchor: .bottom)
-                        .rotationEffect(.degrees(step * 1.2), anchor: .bottom)
-                        .position(x: x, y: ground - santaHeight / 2)
-                }
-                .frame(width: width, height: height)
-                .clipped()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: 164, height: 164)
+            .clipShape(Circle())
+            .overlay {
+                Circle().strokeBorder(AppTheme.accent.opacity(0.72), lineWidth: 1.3)
             }
-            .frame(width: width, height: height)
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
+            .shadow(color: AppTheme.accent.opacity(0.30), radius: 18)
+            .accessibilityLabel("Astro7X")
     }
 }

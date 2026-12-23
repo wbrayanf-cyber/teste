@@ -4,8 +4,8 @@ enum AppTheme {
     static let accent = Color(
         uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark
-                ? UIColor(red: 1.00, green: 0.23, blue: 0.27, alpha: 1.00)
-                : UIColor(red: 0.85, green: 0.06, blue: 0.12, alpha: 1.00)
+                ? UIColor(red: 0.70, green: 0.32, blue: 1.00, alpha: 1.00)
+                : UIColor(red: 0.51, green: 0.18, blue: 0.82, alpha: 1.00)
         }
     )
     static let pageBackground = Color(uiColor: .systemBackground)
