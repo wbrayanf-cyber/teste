@@ -15,41 +15,27 @@ struct ContentView: View {
 #endif
     }
 
+    private var activeUsersBadge: some View {
+        ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
+    }
+
     var body: some View {
         CallProtectedDashboard()
-        // Fundo natalino único, também atrás da barra de status.
-        .background { TeusChristmasSky(paused: showChat || showSettings) }
+        // Fundo preto em toda a tela de arquivos, inclusive na barra de status.
+        .background { Color.black.ignoresSafeArea() }
         .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                HStack(spacing: 6) {
-                    Image(systemName: "key.fill")
-                        .font(.system(size: 12, weight: .bold))
-                        .rotationEffect(.degrees(-45))
-                        .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
-                        .accessibilityHidden(true)
-                    Text(licenseActiveUsers)
-                        .font(.system(size: 13, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.white)
-                    Text("ATIVOS")
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.7)
-                        .foregroundStyle(Color(white: 0.72))
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    activeUsersBadge
+                    Spacer(minLength: 4)
+                    CommunityLinksButton(sidebarStyle: true)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(Capsule().fill(Color(white: 0.105)))
-                .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("topActiveUsersCounter")
             }
             .padding(.horizontal, 18)
-            .padding(.vertical, 4)
+            .padding(.vertical, 5)
             .frame(maxWidth: .infinity)
-            // Transparente para não criar a faixa preta sobre o fundo animado.
-            .background(Color.clear)
+            .background(Color.black)
         }
         .overlay(alignment: .bottomTrailing) {
             Button { showChat = true } label: {
@@ -78,19 +64,242 @@ struct ContentView: View {
 
 }
 
+// One clock supplies every visible file border. Only the border views
+// observe its ticks; the dashboard and file content do not.
+private final class DashboardLEDClock: ObservableObject {
+    @Published private(set) var phase: Double = 0
+
+    @MainActor
+    func run() async {
+        var interval: UInt64 = 41_666_667
+        var ticksUntilPowerCheck = 0
+        while !Task.isCancelled {
+            if ticksUntilPowerCheck == 0 {
+                let process = ProcessInfo.processInfo
+                let thermal = process.thermalState
+                let conserveEnergy = process.isLowPowerModeEnabled ||
+                    thermal == .serious || thermal == .critical
+                interval = conserveEnergy ? 83_333_333 : 41_666_667
+                ticksUntilPowerCheck = conserveEnergy ? 12 : 24
+            }
+            ticksUntilPowerCheck -= 1
+            phase = Date().timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: 3.5) / 3.5
+            do {
+                try await Task.sleep(nanoseconds: interval)
+            } catch {
+                return
+            }
+        }
+    }
+}
+
+private struct DashboardLEDBorder: View {
+    @ObservedObject var clock: DashboardLEDClock
+
+    private static let gradient = Gradient(stops: [
+        .init(color: Color(red: 0.26, green: 0.035, blue: 0.055), location: 0),
+        .init(color: Color(red: 0.26, green: 0.035, blue: 0.055), location: 0.64),
+        .init(color: Color(red: 0.58, green: 0.025, blue: 0.055), location: 0.73),
+        .init(color: Color.red.opacity(0.88), location: 0.81),
+        .init(color: Color(red: 1, green: 0.38, blue: 0.42), location: 0.85),
+        .init(color: Color(red: 1, green: 0.80, blue: 0.80), location: 0.87),
+        .init(color: .red, location: 0.90),
+        .init(color: Color(red: 0.55, green: 0.02, blue: 0.045), location: 0.95),
+        .init(color: Color(red: 0.26, green: 0.035, blue: 0.055), location: 1)
+    ])
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 20)
+            .strokeBorder(AngularGradient(gradient: Self.gradient, center: .center,
+                                          angle: .degrees(clock.phase * 360)), lineWidth: 1.2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct CategoryActionButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var enabled: Bool = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(enabled && configuration.isPressed && !reduceMotion ? 0.975 : 1)
+            .opacity(enabled && configuration.isPressed ? 0.82 : 1)
+            .animation(enabled && !reduceMotion ? .easeOut(duration: 0.14) : nil,
+                       value: configuration.isPressed)
+    }
+}
+
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
-    @State private var catalogRefreshPending = true
-
     @Environment(\.licenseExpiry) private var licenseExpiry
     @Environment(\.licenseIsLifetime) private var licenseIsLifetime
+    private var dispositivoSuportado: Bool {
+        let version = AppInfo.versionTuple
+        return ExploitSupportPolicy.isSupported(
+            major: version.major,
+            minor: version.minor,
+            patch: version.patch,
+            build: AppInfo.osBuild
+        )
+    }
+
+    private static let phoneModelName: String = {
+        let identifier = AppInfo.displayMachineName
+        let names = [
+            "iPhone11,2": "iPhone XS", "iPhone11,4": "iPhone XS Max",
+            "iPhone11,6": "iPhone XS Max", "iPhone11,8": "iPhone XR",
+            "iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro",
+            "iPhone12,5": "iPhone 11 Pro Max", "iPhone12,8": "iPhone SE (2ª geração)",
+            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12",
+            "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
+            "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max",
+            "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13",
+            "iPhone14,6": "iPhone SE (3ª geração)", "iPhone14,7": "iPhone 14",
+            "iPhone14,8": "iPhone 14 Plus", "iPhone15,2": "iPhone 14 Pro",
+            "iPhone15,3": "iPhone 14 Pro Max", "iPhone15,4": "iPhone 15",
+            "iPhone15,5": "iPhone 15 Plus", "iPhone16,1": "iPhone 15 Pro",
+            "iPhone16,2": "iPhone 15 Pro Max", "iPhone17,1": "iPhone 16 Pro",
+            "iPhone17,2": "iPhone 16 Pro Max", "iPhone17,3": "iPhone 16",
+            "iPhone17,4": "iPhone 16 Plus", "iPhone17,5": "iPhone 16e"
+        ]
+        return names[identifier] ?? identifier
+    }()
+
+    private func infoTile(_ symbol: String, tint: Color, foreground: Color? = nil,
+                          size: CGFloat = 38) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundStyle(foreground ?? tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(tint.opacity(0.16), lineWidth: 0.8)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func infoRow(_ icon: String, label: String, value: String,
+                         tint: Color, color: Color = .white) -> some View {
+        HStack(spacing: 10) {
+            infoTile(icon, tint: tint)
+            Text(label)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color(white: 0.65))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(value)
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.60)
+        }
+        .frame(minHeight: 40)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var remainingDaysRow: some View {
+        if licenseIsLifetime {
+            infoRow("key.fill", label: "Licença", value: "Vitalícia", tint: Color(red: 1, green: 0.78, blue: 0.15), color: .green)
+        } else if let deadline = licenseExpiry {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
+                let remaining = seconds <= 0 ? "Expirada" :
+                    String(format: "%02dd %02dh %02dm %02ds",
+                           seconds / 86400, (seconds % 86400) / 3600,
+                           (seconds % 3600) / 60, seconds % 60)
+                infoRow("key.fill", label: "Licença", value: remaining, tint: Color(red: 1, green: 0.78, blue: 0.15),
+                        color: seconds <= 86400 ? .red : .green)
+            }
+        } else {
+            infoRow("key.fill", label: "Licença", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
+        }
+    }
+
+    private var infoSeparator: some View {
+        Rectangle()
+            .fill(Color(white: 0.15))
+            .frame(height: 0.6)
+            .accessibilityHidden(true)
+    }
+
+    private var deviceInfoList: some View {
+        let supported = dispositivoSuportado
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                infoTile("iphone", tint: .red, size: 40)
+                Text("STATUS DO IPHONE")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .tracking(0.4)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: .red.opacity(0.65), radius: 5)
+                    .accessibilityHidden(true)
+            }
+
+            HStack(spacing: 12) {
+                infoTile("iphone", tint: .red, foreground: .white, size: 46)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("DISPOSITIVO")
+                        .font(.system(size: 10, weight: .bold, design: .default))
+                        .tracking(2)
+                        .foregroundStyle(Color(white: 0.55))
+                    Text(Self.phoneModelName)
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Text("iOS " + AppInfo.osVersion)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(Color(white: 0.65))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+
+            infoSeparator
+            infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
+                    label: "Suporte", value: supported ? "Suportado" : "Não suportado",
+                    tint: supported ? .green : .red, color: supported ? .green : .red)
+            remainingDaysRow
+        }
+        .padding(13)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(outline, lineWidth: 1.2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @State private var catalogRefreshPending = true
+
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
+    // State retains the clock without observing its published phase in the dashboard.
+    @State private var ledClock = DashboardLEDClock()
+    private var shouldAnimateFileLEDs: Bool {
+        !reduceMotion &&
+        dashboardScenePhase == .active && !listedFiles.isEmpty
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var dashboardScenePhase
 
     @State private var listedFilesByCategory: [String: [ListedFile]] = [:]
     private var listedFiles: [ListedFile] { listedFilesByCategory[selectedCategory] ?? [] }
-    @State private var listRefreshTask: Task<[String: [ListedFile]], Never>?
+    @State private var activeListedFileIDs: Set<String> = []
+    @State private var listRefreshTask: Task<([String: [ListedFile]], Set<String>), Never>?
     @State private var listRefreshID = UUID()
     @State private var listLoading = false
     @AppStorage("license.savedKey") private var onlineKey = ""
@@ -116,7 +325,7 @@ private struct RoyalDashboardView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private struct ListedFile: Identifiable {
+    private struct ListedFile: Identifiable, Equatable {
         var sourceName: String = ""
         let id: String
         let name: String
@@ -126,7 +335,7 @@ private struct RoyalDashboardView: View {
         libraryItems: [PatchLibraryItem]
     ) -> [String: [ListedFile]] {
         guard !Task.isCancelled else { return [:] }
-        let categoryNames = ["FF NORMAL", "FF MAX", "AP", "TEXTURA", "OUTROS"]
+        let categoryNames = ["FF NORMAL", "FF MAX", "AP", "TEXTURA", "HOLOGRAMA", "OUTROS"]
         let normalAsset = "assetindexer.dpzcmlmuumo4oalw5h6onbhz1ei~3d"
         let maxAsset = "assetindexer.jv5ox4jagwmtes~2bqunuamjqr5s8~3d"
         var rows = Dictionary(uniqueKeysWithValues: categoryNames.map { ($0, [ListedFile]()) })
@@ -151,7 +360,8 @@ private struct RoyalDashboardView: View {
                     if component == Substring(maxAsset) { targets.insert("FF MAX") }
                 }
             }
-            if Self.isTexturePackage(paths) { targets.insert("TEXTURA") }
+            if paths.contains(where: Self.isHologramPath) { targets.insert("HOLOGRAMA") }
+            else if Self.isTexturePackage(paths) { targets.insert("TEXTURA") }
             return targets
         }
 
@@ -164,10 +374,6 @@ private struct RoyalDashboardView: View {
                   let project = existing.project else { continue }
             let url = entry.url
             let baseName = url.deletingPathExtension().lastPathComponent
-            // The Holograma tab is hidden; keep its named files out of other tabs.
-            let namedHologram = baseName.trimmingCharacters(in: .whitespacesAndNewlines)
-                .lowercased().hasSuffix("holograma")
-            guard !namedHologram else { continue }
             let targets = categoriesForProject(project)
             guard !targets.isEmpty else { continue }
             let name = cleanPatchName(baseName.replacingOccurrences(of: " APOSTADO", with: ""))
@@ -198,32 +404,42 @@ private struct RoyalDashboardView: View {
     @State private var bundledImportPrepared = false
     @State private var activationMessage: String? = nil
     @State private var showActivationMessage = false
-    @State private var showSupport = false
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
-    private let categories: [(String, String)] = [
-        ("FF NORMAL", "flame.fill"), ("FF MAX", "flame.fill"),
-        ("TEXTURA", "shippingbox.fill")
+    private let categories: [(String, String, String)] = [
+        ("FF NORMAL", "flame.fill", "FF Normal"),
+        ("FF MAX", "flame.fill", "FF MAX"),
+        ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
+        ("TEXTURA", "square.grid.2x2.fill", "Texturas")
     ]
 
     var body: some View {
-        ZStack {
-            Color.clear
-            ScrollView {
-                VStack(spacing: 22) {
-                    statusPanel
-                    categoryPanel
-                    if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
-                    if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
-
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 20)
-                .padding(.bottom, 112)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 11) {
+                deviceInfoList.padding(.bottom, 5)
+                topCategoryTiles.padding(.bottom, 5)
+                categoryPanel
+                if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
             }
-
+            .animation(nil, value: selectedCategory)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(outline, lineWidth: 1.2)
+                    .allowsHitTesting(false)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+            .padding(.bottom, 80)
         }
         .preferredColorScheme(.dark)
+        .task(id: shouldAnimateFileLEDs) {
+            guard shouldAnimateFileLEDs else { return }
+            await ledClock.run()
+        }
         .task {
             prepareBundledImports()
             await sincronizacaoAutomatica()
@@ -261,243 +477,99 @@ private struct RoyalDashboardView: View {
         } message: {
             Text(activationMessage ?? "Não foi possível concluir a operação.")
         }
-        .alert("Suporte", isPresented: $showSupport) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("As informações de suporte não estão configuradas neste projeto.")
-        }
 
     }
 
 
-    private var iphoneModelName: String {
-        var systemInfo = utsname()
-        uname(&systemInfo)
-        let machine = systemInfo.machine
-        let identifier = withUnsafeBytes(of: machine) { bytes in
-            let chars = bytes.bindMemory(to: CChar.self)
-            return String(cString: chars.baseAddress!)
-        }
-        let models: [String: String] = [
-            "iPhone10,1": "iPhone 8", "iPhone10,4": "iPhone 8",
-            "iPhone10,2": "iPhone 8 Plus", "iPhone10,5": "iPhone 8 Plus",
-            "iPhone10,3": "iPhone X", "iPhone10,6": "iPhone X",
-            "iPhone11,2": "iPhone XS", "iPhone11,4": "iPhone XS Max", "iPhone11,6": "iPhone XS Max", "iPhone11,8": "iPhone XR",
-            "iPhone12,1": "iPhone 11", "iPhone12,3": "iPhone 11 Pro", "iPhone12,5": "iPhone 11 Pro Max", "iPhone12,8": "iPhone SE (2ª geração)",
-            "iPhone13,1": "iPhone 12 mini", "iPhone13,2": "iPhone 12", "iPhone13,3": "iPhone 12 Pro", "iPhone13,4": "iPhone 12 Pro Max",
-            "iPhone14,2": "iPhone 13 Pro", "iPhone14,3": "iPhone 13 Pro Max", "iPhone14,4": "iPhone 13 mini", "iPhone14,5": "iPhone 13", "iPhone14,6": "iPhone SE (3ª geração)", "iPhone14,7": "iPhone 14", "iPhone14,8": "iPhone 14 Plus",
-            "iPhone15,2": "iPhone 14 Pro", "iPhone15,3": "iPhone 14 Pro Max", "iPhone15,4": "iPhone 15", "iPhone15,5": "iPhone 15 Plus",
-            "iPhone16,1": "iPhone 15 Pro", "iPhone16,2": "iPhone 15 Pro Max",
-            "iPhone17,1": "iPhone 16 Pro", "iPhone17,2": "iPhone 16 Pro Max", "iPhone17,3": "iPhone 16", "iPhone17,4": "iPhone 16 Plus", "iPhone17,5": "iPhone 16e",
-            "iPhone18,1": "iPhone 17 Pro", "iPhone18,2": "iPhone 17 Pro Max", "iPhone18,3": "iPhone 17", "iPhone18,4": "iPhone Air",
-            "i386": "iPhone (simulador)", "x86_64": "iPhone (simulador)", "arm64": "iPhone (simulador)"
-        ]
-        return models[identifier] ?? identifier
-    }
-
-    private var dispositivoSuportado: Bool {
-        let version = AppInfo.versionTuple
-        return ExploitSupportPolicy.isSupported(
-            major: version.major,
-            minor: version.minor,
-            patch: version.patch,
-            build: AppInfo.osBuild
-        )
-    }
-
-    private var statusPanel: some View {
-        let supportColor: Color = dispositivoSuportado ? .green : red
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 11) {
-                Image(systemName: "iphone")
-                    .font(.system(size: 25, weight: .semibold))
-                    .foregroundStyle(red)
-                Text("Status do iPhone")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer()
-            }
-            deviceInfoRow("apple.logo", "iOS", UIDevice.current.systemVersion,
-                          iconColor: red, valueColor: .white)
-            deviceInfoRow("iphone", "Device", iphoneModelName,
-                          iconColor: red, valueColor: .white)
-            Button { showSupport = true } label: {
-                deviceInfoRow("checkmark.shield.fill", "Suporte", dispositivoSuportado ? "Suportado" : "Não suportado",
-                              iconColor: supportColor, valueColor: supportColor)
-            }
-            .buttonStyle(.plain)
-
-            if licenseIsLifetime {
-                deviceInfoRow("key.fill", "Licença", "Vitalícia",
-                              iconColor: .yellow, valueColor: .green)
-            } else if let deadline = licenseExpiry {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                    let validityColor: Color = seconds <= 86400 ? red : .green
-                    let remaining = String(format: "%dd %02dh %02dm %02ds",
-                                           seconds / 86400, (seconds % 86400) / 3600,
-                                           (seconds % 3600) / 60, seconds % 60)
-                    deviceInfoRow("key.fill", "Licença", remaining,
-                                  iconColor: .yellow, valueColor: validityColor)
+    private var topCategoryTiles: some View {
+        let accent = Color(red: 1, green: 0.14, blue: 0.20)
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 7), count: 4), spacing: 7) {
+            ForEach(categories, id: \.0) { item in
+                let selected = selectedCategory == item.0
+                Button {
+                    guard !selected else { return }
+                    selectedCategory = item.0
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: item.1)
+                            .font(.system(size: 21, weight: .semibold))
+                            .foregroundStyle(selected ? accent : Color(white: 0.62))
+                            .frame(height: 25)
+                            .accessibilityHidden(true)
+                        Text(item.2.uppercased())
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .tracking(0.35)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .foregroundStyle(selected ? accent : Color(white: 0.72))
+                        Capsule()
+                            .fill(selected ? accent : Color.clear)
+                            .frame(width: 42, height: 2.5)
+                            .padding(.top, 3)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 2)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 62)
+                    .contentShape(Rectangle())
                 }
-            } else {
-                deviceInfoRow("key.fill", "Licença", "—",
-                              iconColor: .yellow, valueColor: Color(white: 0.65))
+                .buttonStyle(CategoryActionButtonStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(15)
-        .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 28))
-        .overlay {
-            RoundedRectangle(cornerRadius: 28).stroke(outline, lineWidth: 1.2)
-        }
     }
 
-    private func deviceInfoRow(_ symbol: String, _ label: String, _ value: String,
-                               iconColor: Color, valueColor: Color) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(iconColor)
-                .frame(width: 22)
-                .accessibilityHidden(true)
-            Text(label)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(valueColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .layoutPriority(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
+    @ViewBuilder
     private var categoryPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 4), count: categories.count), spacing: 0) {
-                ForEach(categories, id: \.0) { item in
-                    let isSelected = selectedCategory == item.0
+        if let category = categories.first(where: { $0.0 == selectedCategory }) {
+            let categoryTitle = category.2.uppercased()
+            let texture = selectedCategory == "TEXTURA"
+            HStack {
+                Text(categoryTitle)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color(white: 0.65))
+                Spacer()
+                Text("\(listedFiles.count) \(listedFiles.count == 1 ? "item" : "itens")")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color(white: 0.60))
+            }
+            .padding(.vertical, 6)
+            if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
+                ProgressView("Carregando arquivos…")
+                    .tint(.red)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 36)
+            } else if listedFiles.isEmpty {
+                Text("Nenhum arquivo disponível na aba \(selectedCategory).")
+                    .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(.vertical, 36)
+            } else {
+                ForEach(listedFiles) { file in
+                    let photo = texture ? recursos.skin(file.sourceName) : nil
+                    let name = file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name
+                    let title = photo?.titulo.isEmpty == false ? (photo?.titulo ?? name) : name
                     Button {
-                        selectedCategory = item.0
+                        activateListedFile(file)
                     } label: {
-                        VStack(spacing: 7) {
-                            Image(systemName: item.1)
-                                .symbolRenderingMode(.monochrome)
-                                .font(.system(size: 24, weight: .semibold, design: .rounded))
-                                .accessibilityHidden(true)
-                                .frame(height: 28)
-                            Text(item.0 == "FF NORMAL" ? "NORMAL" : item.0 == "FF MAX" ? "MAX" : item.0)
-                                .font(.system(size: 10, weight: .medium, design: .rounded))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.65)
-                                .frame(height: 18)
-                            Rectangle()
-                                .fill(isSelected ? red : Color.white.opacity(0.12))
-                                .frame(height: 2)
-                        }
-                        .foregroundStyle(isSelected ? red : Color.white)
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
+                        DashboardFileRowContent(title: title, category: categoryTitle,
+                                                texture: texture, active: activeListedFileIDs.contains(file.id),
+                                                photo: photo)
+                            .equatable()
+                            .overlay { DashboardLEDBorder(clock: ledClock) }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .disabled(activationBusy)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .center)
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "TEXTURA" {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(selectedCategory == "TEXTURA" ? "Antes de ativar o arquivo, baixe as skins dos personagens escolhidos." : "Aguarde o carregamento do jogo chegar a 40%. Volte a esta tela e ative o arquivo escolhido. Retorne ao jogo e aguarde a entrada no lobby. Em seguida, volte a esta tela, desative o arquivo e retorne ao jogo.")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color(white: 0.90))
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(14)
-                .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 15))
-                .overlay(RoundedRectangle(cornerRadius: 15).stroke(outline, lineWidth: 1))
-            }
-            if selectedCategory == "FF NORMAL" || selectedCategory == "FF MAX" || selectedCategory == "TEXTURA" {
-                if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
-                    ProgressView("Carregando arquivos…")
-                        .tint(.red)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.vertical, 36)
-                } else if listedFiles.isEmpty {
-                    Text("Nenhum arquivo disponível na aba \(selectedCategory).")
-                        .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity).padding(.vertical, 36)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(listedFiles) { file in
-                            let photo = selectedCategory == "TEXTURA" ? recursos.skin(file.sourceName) : nil
-                            let title = photo?.titulo ?? ""
-                            let isActive = isListedFileActive(file)
-                            Button {
-                                activateListedFile(file)
-                            } label: {
-                                HStack(spacing: 14) {
-                                    CatalogSkinIcon(photo: photo, texture: selectedCategory == "TEXTURA")
-                                        .equatable()
-                                        .padding(2)
-                                        .frame(width: selectedCategory == "TEXTURA" ? 88 : 47, height: selectedCategory == "TEXTURA" ? 108 : 47)
-                                        .background(Color.clear, in: RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(outline.opacity(selectedCategory == "TEXTURA" ? 0 : 0.8), lineWidth: 1))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(title.isEmpty ? (file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name) : title)
-                                            .font(.system(size: 14, weight: .black, design: .rounded))
-                                            .tracking(0.3)
-                                            .foregroundStyle(.white)
-                                            .lineLimit(2)
-                                            .minimumScaleFactor(0.8)
-                                            .multilineTextAlignment(.leading)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        Text(selectedCategory == "TEXTURA" ? "TEXTURAS" : selectedCategory)
-                                            .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                            .tracking(2)
-                                            .foregroundStyle(red)
-                                    }
-                                    Spacer(minLength: 4)
-                                    Image(systemName: isActive ? "checkmark.circle.fill" : "circle")
-                                        .font(.system(size: 27, weight: .medium))
-                                        .foregroundStyle(isActive ? red : Color(white: 0.21))
-                                        .fixedSize()
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: selectedCategory == "TEXTURA" ? 128 : 82, alignment: .center)
-                                .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 20))
-                                .contentShape(RoundedRectangle(cornerRadius: 20))
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 20)
-                                        .strokeBorder(isActive ? red.opacity(0.8) : outline, lineWidth: 1.2)
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(activationBusy)
-                        }
-                    }
-                }
-            } else {
-                Text("Nenhum arquivo nesta categoria.")
-                    .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
-                    .frame(maxWidth: .infinity).padding(.vertical, 36)
-            }
-            BotaoAtualizar3105()
-                .frame(maxWidth: .infinity, alignment: .center)
-            CommunityLinksButton()
-
+        } else {
+            Text("Nenhum arquivo nesta categoria.")
+                .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
+                .frame(maxWidth: .infinity).padding(.vertical, 36)
         }
-        .padding(20)
-        .background(Color.clear, in: RoundedRectangle(cornerRadius: 28))
-        .overlay(RoundedRectangle(cornerRadius: 28).stroke(outline, lineWidth: 1.2))
+        BotaoAtualizar3105()
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 7)
     }
 
     // Process catalog notifications without reloading an unchanged package list.
@@ -657,11 +729,6 @@ private struct RoyalDashboardView: View {
         return summary.packageID
     }
 
-    private func isListedFileActive(_ file: ListedFile) -> Bool {
-        guard let id = packageID(for: file) else { return false }
-        return DevicePatchService.latestReceipt(projectID: id) != nil
-    }
-
     private func deactivateListedFile(_ file: ListedFile, receipt: PatchTransactionReceipt) {
         activationBusy = true
         Task.detached(priority: .userInitiated) {
@@ -677,6 +744,7 @@ private struct RoyalDashboardView: View {
             } catch {
                 await MainActor.run {
                     activationBusy = false
+                    refreshAssetFiles()
                     activationMessage = "Não foi possível desativar o arquivo: \(error.localizedDescription). O arquivo permanece marcado como ativo enquanto a restauração não for concluída."
                     showActivationMessage = true
                 }
@@ -715,6 +783,7 @@ private struct RoyalDashboardView: View {
             } catch {
                 await MainActor.run {
                     activationBusy = false
+                    refreshAssetFiles()
                     activationMessage = "Não foi possível ativar o arquivo: \(error.localizedDescription)"
                     showActivationMessage = true
                 }
@@ -726,7 +795,6 @@ private struct RoyalDashboardView: View {
     private nonisolated static func isHologramPath(_ path: String) -> Bool {
         let normalized = path.lowercased()
         return normalized.contains("optionalavatarres_commonab_shader.huqjngnfgzzlkb4fsl7l9fg0are~3d")
-            || normalized.contains("shaders.bmhrmcsrcu9zirdgeggtmr1deoc~3d")
     }
 
     private nonisolated static func isTextureDirectory(_ path: String) -> Bool {
@@ -752,15 +820,30 @@ private struct RoyalDashboardView: View {
         listRefreshID = refreshID
         listLoading = true
         let worker = Task.detached(priority: .utility) {
-            return Self.buildCategoryLists(catalogPackageFiles: packages,
-                                           libraryItems: items)
+            let rows = Self.buildCategoryLists(catalogPackageFiles: packages,
+                                              libraryItems: items)
+            // Compute presentation state once, outside the main thread.
+            // The actual operation still verifies current state independently.
+            let ids = Set(rows.values.flatMap { $0.map(\.id) })
+            var active = Set<String>()
+            for id in ids {
+                if Task.isCancelled { break }
+                guard id.hasPrefix("project-"),
+                      let uuid = UUID(uuidString: String(id.dropFirst("project-".count))) else { continue }
+                if DevicePatchService.latestReceipt(projectID: uuid) != nil {
+                    active.insert(id)
+                }
+            }
+            return (rows, active)
         }
         listRefreshTask = worker
         Task { @MainActor in
-            let rows = await worker.value
-            guard listRefreshID == refreshID else { return }
-            listedFilesByCategory = rows
+            let (rows, active) = await worker.value
+            guard listRefreshID == refreshID, !worker.isCancelled else { return }
+            if listedFilesByCategory != rows { listedFilesByCategory = rows }
+            if activeListedFileIDs != active { activeListedFileIDs = active }
             listLoading = false
+            listRefreshTask = nil
         }
     }
 
@@ -2399,24 +2482,56 @@ private struct CommunityLinksButton: View {
 
     @State private var showing = false
     private let crimson = Color(red:0.87,green:0.035,blue:0.105)
+    private let sidebarStyle: Bool
+
+    init(sidebarStyle: Bool = false) {
+        self.sidebarStyle = sidebarStyle
+    }
 
     var body: some View {
         Button { showing = true } label: {
-            HStack(spacing:12) {
-                Image(systemName:"person.3.fill").font(.title3)
-                Text("Meus grupos").font(.system(.headline,design:.rounded))
-                Spacer()
-                Image(systemName:"chevron.up").font(.footnote.bold())
+            if sidebarStyle {
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .accessibilityHidden(true)
+                    Text("SUPORTE")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .tracking(0.4)
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 108, height: 26)
+                .background(Color(red: 0.91, green: 0.035, blue: 0.085), in: Capsule())
+                .contentShape(Capsule())
+                .accessibilityLabel("Suporte")
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: "person.3.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 26, height: 34)
+                    Text("Suporte")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    Spacer()
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background {
+                    RoundedRectangle(cornerRadius: 17)
+                        .fill(LinearGradient(colors: [crimson, Color(red: 0.58, green: 0.01, blue: 0.06)],
+                                             startPoint: .leading, endPoint: .trailing))
+                }
             }
-            .foregroundStyle(.white).padding(.horizontal,18)
-            .frame(maxWidth:.infinity,minHeight:54)
-            .background(LinearGradient(colors:[crimson,Color(red:0.58,green:0.01,blue:0.06)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:17,style:.continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CategoryActionButtonStyle(enabled: sidebarStyle))
         .sheet(isPresented:$showing) {
             VStack(spacing:18) {
                 HStack {
-                    Text("Meus grupos").font(.title2.bold())
+                    Text("Suporte").font(.title2.bold())
                     Spacer()
                     Button { showing = false } label: {
                         Image(systemName:"xmark.circle.fill").font(.title2).foregroundStyle(.secondary).frame(width:44,height:44)
@@ -2471,71 +2586,211 @@ private struct TCAvatarView: View, Equatable {
 
 private struct TCConversationWallpaper: View, Equatable {
     let light: Bool
-    private static let icons = [
-        "gamecontroller", "star", "paperplane", "bubble.left", "crown",
-        "bolt", "message", "sparkles", "headphones", "heart",
-        "music.note", "moon.stars", "target", "bubble.left.and.bubble.right", "die.face.5"
-    ]
 
     var body: some View {
-        Canvas { context, size in
+        Canvas(opaque: true, rendersAsynchronously: true) { context, size in
             let area = CGRect(origin: .zero, size: size)
             context.fill(Path(area), with: .color(light ? Color(white: 0.96) : Color.black))
-            let tint: Color = light ? Color(white: 0.81) : Color(white: 0.16)
-            let symbols = Self.icons.map { name -> GraphicsContext.ResolvedImage in
-                var image = context.resolve(Image(systemName: name))
-                image.shading = .color(tint)
-                return image
-            }
-            let rows = Int(size.height / 45) + 2
-            let columns = Int(size.width / 53) + 2
+
+            // Static, sparse brand watermark: no animations or per-message drawing.
+            let logo = context.resolve(Image("ChristmasFileIcon"))
+            let stepX: CGFloat = 119
+            let stepY: CGFloat = 106
+            let side: CGFloat = 64
+            let rows = Int(size.height / stepY) + 2
+            let columns = Int(size.width / stepX) + 2
             for row in 0..<rows {
                 for column in 0..<columns {
-                    let seed = row * 37 + column * 17 + row * column * 3
-                    let symbol = symbols[(row * 7 + column * 4 + row / 3) % symbols.count]
-                    let x = CGFloat(column * 53 + (row % 2) * 26 + seed % 9 - 4)
-                    let y = CGFloat(row * 45 + 18 + (seed * 5) % 11 - 5)
-                    let side = CGFloat(17 + (seed * 7) % 10)
-                    let scale = side / max(1, max(symbol.size.width, symbol.size.height))
-                    let w = symbol.size.width * scale
-                    let h = symbol.size.height * scale
                     var tile = context
-                    tile.translateBy(x: x, y: y)
-                    tile.rotate(by: .degrees(Double((seed * 13) % 55 - 27)))
-                    tile.opacity = 0.72 + Double(seed % 5) * 0.07
-                    tile.draw(symbol, in: CGRect(x: -w/2, y: -h/2, width: w, height: h))
+                    tile.opacity = light ? 0.10 : 0.15
+                    let x = CGFloat(column) * stepX + (row.isMultiple(of: 2) ? 27 : 83)
+                    let y = CGFloat(row) * stepY + 36
+                    tile.draw(logo, in: CGRect(x: x - side/2, y: y - side/2,
+                                                width: side, height: side))
                 }
             }
         }
-        .clipped().allowsHitTesting(false).accessibilityHidden(true)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
+// Keep the static file label separate from the animated overlay.
+private struct DashboardFileRowContent: View, Equatable {
+    let title: String
+    let category: String
+    let texture: Bool
+    let active: Bool
+    let photo: RecursosOnlineSync.SkinPhoto?
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.category == rhs.category &&
+        lhs.texture == rhs.texture && lhs.active == rhs.active &&
+        lhs.photo?.nome == rhs.photo?.nome && lhs.photo?.rev == rhs.photo?.rev &&
+        lhs.photo?.jpg.count == rhs.photo?.jpg.count
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            CatalogSkinIcon(photo: photo, texture: texture)
+                .equatable()
+                .padding(2)
+                .frame(width: texture ? 58 : 47, height: texture ? 72 : 47)
+                .overlay {
+                    if !texture {
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color(red: 0.26, green: 0.035, blue: 0.055), lineWidth: 1)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .tracking(0.45)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(category)
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .tracking(1.8)
+                    .foregroundStyle(.red)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: active ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 27, weight: .medium))
+                .foregroundStyle(active ? Color.red : Color(white: 0.21))
+                .fixedSize()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: texture ? 96 : 80)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+// Decode texture thumbnails only once per revision, away from UI rendering.
+private enum CatalogThumbnailCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let value = NSCache<NSString, UIImage>()
+        value.countLimit = 80
+        value.totalCostLimit = 18 * 1024 * 1024
+        return value
+    }()
+
+    static func cached(_ key: String) -> UIImage? {
+        cache.object(forKey: key as NSString)
+    }
+
+    static func thumbnail(_ data: Data, key: String) -> UIImage? {
+        if let image = cached(key) { return image }
+        guard !Task.isCancelled,
+              let source = CGImageSourceCreateWithData(data as CFData,
+                  [kCGImageSourceShouldCache: false] as CFDictionary),
+              let bitmap = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceShouldCacheImmediately: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 204
+              ] as CFDictionary) else { return nil }
+        guard !Task.isCancelled else { return nil }
+        let image = UIImage(cgImage: bitmap)
+        cache.setObject(image, forKey: key as NSString, cost: bitmap.bytesPerRow * bitmap.height)
+        return image
+    }
+}
+
+private actor CatalogThumbnailDecoder {
+    static let shared = CatalogThumbnailDecoder()
+
+    func decode(_ data: Data, key: String) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        return CatalogThumbnailCache.thumbnail(data, key: key)
+    }
+}
 
 private struct CatalogSkinIcon: View, Equatable {
     let photo: RecursosOnlineSync.SkinPhoto?
     let texture: Bool
+    @State private var loadedKey: String?
+    @State private var thumbnail: UIImage?
+
+    private var photoKey: String? {
+        guard texture, let photo else { return nil }
+        return photo.nome + "|" + photo.rev + "|" + String(photo.jpg.count)
+    }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.texture == rhs.texture &&
-        lhs.photo?.nome == rhs.photo?.nome &&
-        lhs.photo?.rev == rhs.photo?.rev &&
-        lhs.photo?.jpg == rhs.photo?.jpg
+        lhs.texture == rhs.texture && lhs.photoKey == rhs.photoKey
     }
 
     var body: some View {
         Group {
-            if let photo, let image = UIImage(data: photo.jpg) {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(width: 84, height: 104)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            } else if texture {
-                Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 84, height: 104)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            if texture {
+                Group {
+                    if loadedKey == photoKey, let thumbnail {
+                        Image(uiImage: thumbnail).resizable().scaledToFit()
+                    } else {
+                        Image("ChristmasFileIcon").resizable().scaledToFit()
+                    }
+                }
+                .frame(width: 54, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
             }
-        }.accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+        .task(id: photoKey) {
+            guard let key = photoKey, let photo else {
+                loadedKey = nil
+                thumbnail = nil
+                return
+            }
+            if let cached = CatalogThumbnailCache.cached(key) {
+                thumbnail = cached
+                loadedKey = key
+                return
+            }
+            let image = await CatalogThumbnailDecoder.shared.decode(photo.jpg, key: key)
+            guard !Task.isCancelled else { return }
+            thumbnail = image
+            loadedKey = key
+        }
+    }
+}
+
+// Shared indicator for login and file dashboard.
+struct ExternalActiveUsersBadge: View {
+    let count: String
+    let identifier: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 12, weight: .bold))
+                .rotationEffect(.degrees(-45))
+                .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
+                .accessibilityHidden(true)
+            Text(count)
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.white)
+            Text("ATIVOS")
+                .font(.system(size: 10, weight: .bold))
+                .tracking(0.7)
+                .foregroundStyle(Color(white: 0.72))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 7)
+        .frame(width: 108, height: 26)
+        .background(Capsule().fill(Color(white: 0.105)))
+        .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(identifier)
     }
 }

@@ -45,6 +45,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
+    @FocusState private var accessFieldFocused: Bool
     @State private var key = ""
     @State private var authorized = false
     @State private var syncSessionTag: String?
@@ -454,103 +455,100 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     private var loginScreen: some View {
         GeometryReader { geometry in
-            ZStack {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 22) {
-                        ChristmasWordmark()
-                            .frame(width: min(geometry.size.width * 0.84, 370), height: min(geometry.size.height * 0.24, 200))
-                        HStack(spacing: 10) {
-                            Text("Feliz Natal")
-                                .font(.system(size: 38, weight: .light, design: .serif))
-                                .italic()
-                            Image(systemName: "tree")
-                                .font(.system(size: 29, weight: .light))
-                        }
-                        .foregroundStyle(Color.white)
-                        .shadow(color: .red, radius: 4)
-                        .shadow(color: .red.opacity(0.85), radius: 12)
-                        .accessibilityElement(children: .combine)
-                        VStack(spacing: 14) {
-                        HStack(spacing: 14) {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(.white.opacity(0.90))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 24) {
+                    VStack(spacing: 7) {
+                        ExternalLoginPortal()
+                        Text("EXTERNAL")
+                            .font(.custom("AvenirNext-HeavyItalic", size: 30))
+                            .tracking(0.2)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    .accessibilityElement(children: .combine)
 
-                            TextField("Sua chave", text: $key)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Código de acesso")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color(white: 0.76))
+                        HStack(spacing: 12) {
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(.red)
+                                .accessibilityHidden(true)
+                            TextField("Digite seu código", text: $key)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled(true)
-                                .foregroundColor(.white)
+                                .focused($accessFieldFocused)
+                                .foregroundStyle(.white)
                                 .disabled(busy)
                                 .onSubmit { submit() }
                         }
-                        .padding(.horizontal, 18)
-                        .frame(height: 56)
-                        .background(Color.black.opacity(0.65))
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18)
-                                .stroke(Color.white.opacity(0.13), lineWidth: 1.2)
-                        )
+                        .padding(.horizontal, 15)
+                        .frame(height: 52)
+                        .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 13)
+                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.82) : Color(white: 0.25), lineWidth: 1)
+                        }
 
                         Button(action: submit) {
                             HStack {
+                                Spacer()
                                 if busy {
-                                    ProgressView()
-                                        .tint(.white)
+                                    ProgressView().tint(.white)
                                 } else {
                                     Text("Entrar")
-                                        .font(.system(size: 16, weight: .heavy, design: .rounded))
-                                        .tracking(0.5)
+                                        .font(.system(size: 16, weight: .bold, design: .rounded))
                                 }
-
+                                Spacer()
                             }
-
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .foregroundColor(.white)
+                            .foregroundStyle(.white)
+                            .frame(height: 52)
                             .background(
-                                LinearGradient(colors: [Color(red: 0.88, green: 0.0, blue: 0.04),
-                                                        Color(red: 0.64, green: 0.0, blue: 0.02)],
-                                               startPoint: .top, endPoint: .bottom),
-                                in: RoundedRectangle(cornerRadius: 15)
+                                LinearGradient(colors: [Color(red: 0.96, green: 0.035, blue: 0.085),
+                                                        Color(red: 0.67, green: 0.012, blue: 0.045)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                                in: RoundedRectangle(cornerRadius: 13)
                             )
-                            .shadow(color: .red.opacity(0.25), radius: 8, y: 4)
+                            .shadow(color: Color.red.opacity(0.20), radius: 10, y: 3)
                         }
+                        .buttonStyle(.plain)
                         .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        if let contact = URL(string: "https://wa.me/5521979011092") {
+                            Link(destination: contact) {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "bubble.left.fill")
+                                        .foregroundStyle(Color(red: 0.22, green: 0.82, blue: 0.40))
+                                        .accessibilityHidden(true)
+                                    Text("Adquirir acesso")
+                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .accessibilityHidden(true)
+                                }
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 45)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Adquirir acesso pelo WhatsApp")
+                        }
                         if !message.isEmpty { avisoLogin }
-                        }
-                        .frame(maxWidth: 310)
-                        .padding(.vertical, 6)
-                        .background(Color.clear)
-                        HStack(spacing: 6) {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 12, weight: .bold))
-                                .rotationEffect(.degrees(-45))
-                                .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
-                                .accessibilityHidden(true)
-                            Text(activeUsersText)
-                                .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(Color.white)
-                            Text("ATIVOS")
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(0.7)
-                                .foregroundStyle(Color(white: 0.72))
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 10)
-                        .frame(height: 26)
-                        .background(Capsule().fill(Color(white: 0.105)))
-                        .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("loginActiveUsersCounter")
                     }
-                    .padding(20)
-                    .frame(maxWidth: 440, minHeight: geometry.size.height)
-                    .frame(maxWidth: .infinity)
+                    .padding(18)
+                    .frame(maxWidth: 354)
+
+                    ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
                 }
+                .padding(24)
+                .frame(maxWidth: 440, minHeight: geometry.size.height)
+                .frame(maxWidth: .infinity)
             }
         }
-        .background { TeusChristmasSky() }
+        .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
     }
 
@@ -811,86 +809,57 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Tema natalino independente do fluxo de licença e sincronização.
-struct ChristmasWordmark: View {
-    var body: some View {
-        Image("ChristmasWordmark")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .accessibilityLabel("External iOS")
-    }
-}
-
-struct TeusChristmasSky: View {
-    var paused = false
+// One native timeline for the rotating energy portal.
+private struct ExternalLoginPortal: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    init(paused: Bool = false) {
-        self.paused = paused
-    }
-
     var body: some View {
-        GeometryReader { geometry in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                paused: reduceMotion || scenePhase != .active)) { tick in
+            let t = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: 1200)
+            let pulse = 0.5 + 0.5 * sin(t * 1.5)
+            let red = Color(red: 0.96, green: 0.055, blue: 0.13)
             ZStack {
-                Color.black
-                Image("ChristmasWallpaper")
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipped()
-                TimelineView(.animation(minimumInterval: 1.0 / 15.0,
-                                        paused: paused || reduceMotion || scenePhase != .active)) { tick in
-                    // Uma única camada Canvas: neve suave e luzes, sem requisições.
-                    let time = reduceMotion ? 0.0 : tick.date.timeIntervalSinceReferenceDate
-                    Canvas { context, size in
-                        guard size.width > 0, size.height > 0 else { return }
-                        let w = Double(size.width)
-                        let h = Double(size.height)
-                        for i in 0..<40 {
-                            let seed = Double(i)
-                            let speed = Double(11 + (i * 7) % 26)
-                            let phase = Double((i * 97 + 31) % 701) / 701.0
-                            let x = Double((i * 137 + 19) % 293) / 293.0 * w
-                                + 12.0 * sin(time * 0.55 + seed)
-                            let y = (phase * (h + 20.0) + (speed * time).truncatingRemainder(dividingBy: h + 20.0))
-                                .truncatingRemainder(dividingBy: h + 20.0) - 10.0
-                            let radius: CGFloat = i % 9 == 0 ? 2.0 : (i % 3 == 0 ? 1.15 : 0.65)
-                            let alpha = 0.36 + 0.52 * (0.5 + 0.5 * sin(seed + time * 0.7))
-                            let rect = CGRect(x: CGFloat(x) - radius, y: CGFloat(y) - radius,
-                                              width: radius * 2, height: radius * 2)
-                            if i % 9 == 0 {
-                                context.fill(Path(ellipseIn: rect.insetBy(dx: -1.5, dy: -1.5)),
-                                             with: .color(.white.opacity(alpha * 0.15)))
-                            }
-                            context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(alpha)))
+                Canvas { context, size in
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let bounds = Path(CGRect(origin: .zero, size: size))
+                    context.fill(bounds, with: .radialGradient(
+                        Gradient(colors: [red.opacity(0.16 + 0.08 * pulse), .clear]),
+                        center: center, startRadius: 8, endRadius: 113))
+                    for i in 0..<4 {
+                        let radius = CGFloat(43 + i * 15)
+                        let angle = t * (i.isMultiple(of: 2) ? 23 : -16) + Double(i) * 25
+                        for j in 0..<4 {
+                            var arc = Path()
+                            let start = angle + Double(j) * 90 + 8
+                            arc.addArc(center: center, radius: radius,
+                                       startAngle: .degrees(start), endAngle: .degrees(start + 62),
+                                       clockwise: false)
+                            context.stroke(arc, with: .color(red.opacity(i.isMultiple(of: 2) ? 0.24 : 0.40)),
+                                           style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
                         }
-                        // Coordenadas relativas às lâmpadas na imagem de referência.
-                        let bulbs: [(Double, Double, Bool)] = [
-                            (0.060,0.057,true), (0.141,0.067,true), (0.233,0.057,false),
-                            (0.359,0.039,true), (0.470,0.059,true), (0.554,0.059,false),
-                            (0.621,0.045,false), (0.711,0.061,true), (0.796,0.071,true),
-                            (0.877,0.063,false), (0.960,0.054,true)
-                        ]
-                        for (i, bulb) in bulbs.enumerated() {
-                            let pulse = 0.06 + 0.18 * (0.5 + 0.5 * sin(time * 1.7 + Double(i) * 1.1))
-                            let center = CGPoint(x: CGFloat(bulb.0 * w), y: CGFloat(bulb.1 * h))
-                            let radius: CGFloat = max(6, min(18, size.width * 0.035))
-                            let glow = CGRect(x: center.x - radius, y: center.y - radius,
-                                              width: radius * 2, height: radius * 2)
-                            let tint: Color = bulb.2 ? .red : .orange
-                            context.fill(Path(ellipseIn: glow),
-                                         with: .radialGradient(Gradient(colors: [tint.opacity(pulse), .clear]),
-                                                               center: center, startRadius: 0, endRadius: radius))
-                        }
+                        var highlight = Path()
+                        highlight.addArc(center: center, radius: radius,
+                                         startAngle: .degrees(angle + 18),
+                                         endAngle: .degrees(angle + 50), clockwise: false)
+                        context.stroke(highlight, with: .color(red.opacity(0.24)),
+                                       style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        context.stroke(highlight, with: .color(red.opacity(0.95)),
+                                       style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
                     }
                 }
+                Image(systemName: "crown")
+                    .font(.system(size: 45, weight: .semibold))
+                    .foregroundStyle(Color(red: 1, green: 0.17, blue: 0.24))
+                    .shadow(color: red.opacity(0.65), radius: 3)
+                    .shadow(color: red.opacity(0.35 + 0.35 * pulse), radius: 11)
+                    .scaleEffect(1 + 0.035 * pulse)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(width: 218, height: 218)
         }
-        .ignoresSafeArea(.all)
-        .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
