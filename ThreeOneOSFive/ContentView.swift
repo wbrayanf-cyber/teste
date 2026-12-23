@@ -21,31 +21,26 @@ struct ContentView: View {
 
     var body: some View {
         CallProtectedDashboard()
-        // Fundo preto em toda a tela de arquivos, inclusive na barra de status.
-        .background { Color.black.ignoresSafeArea() }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
                     activeUsersBadge
                     Spacer(minLength: 4)
-                    CommunityLinksButton(sidebarStyle: true)
-                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity)
-            .background(Color.black)
+            .background(Color.black.opacity(0.18))
         }
+        .background { ExternalChristmasLoginBackground().ignoresSafeArea() }
         .overlay(alignment: .bottomTrailing) {
             Button { showChat = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 54, height: 54)
-                    .background {
-                        Circle().fill(Color(red: 1, green: 0, blue: 0))
-                    }
+                    .background(Circle().fill(Color.red.opacity(0.85)))
                     .overlay { Circle().strokeBorder(.white.opacity(0.27), lineWidth: 1) }
                     .shadow(color: .red.opacity(0.30), radius: 7, x: 0, y: 3)
             }
@@ -273,7 +268,7 @@ private struct RoyalDashboardView: View {
             remainingDaysRow
         }
         .padding(13)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(outline, lineWidth: 1.2)
@@ -425,7 +420,7 @@ private struct RoyalDashboardView: View {
             .animation(nil, value: selectedCategory)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 24))
+            .background(Color.black.opacity(0.12), in: RoundedRectangle(cornerRadius: 24))
             .overlay {
                 RoundedRectangle(cornerRadius: 24)
                     .strokeBorder(outline, lineWidth: 1.2)
@@ -570,6 +565,8 @@ private struct RoyalDashboardView: View {
         BotaoAtualizar3105()
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.top, 7)
+        CommunityLinksButton()
+            .padding(.top, 3)
     }
 
     // Process catalog notifications without reloading an unchanged package list.
@@ -2482,56 +2479,26 @@ private struct CommunityLinksButton: View {
 
     @State private var showing = false
     private let crimson = Color(red:0.87,green:0.035,blue:0.105)
-    private let sidebarStyle: Bool
-
-    init(sidebarStyle: Bool = false) {
-        self.sidebarStyle = sidebarStyle
-    }
-
     var body: some View {
         Button { showing = true } label: {
-            if sidebarStyle {
-                HStack(spacing: 5) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .accessibilityHidden(true)
-                    Text("SUPORTE")
-                        .font(.system(size: 11, weight: .heavy, design: .rounded))
-                        .tracking(0.4)
-                        .foregroundStyle(.white)
-                }
-                .frame(width: 108, height: 26)
-                .background(Color(red: 0.91, green: 0.035, blue: 0.085), in: Capsule())
-                .contentShape(Capsule())
-                .accessibilityLabel("Suporte")
-            } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "person.3.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 26, height: 34)
-                    Text("Suporte")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    Spacer()
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 54)
-                .background {
-                    RoundedRectangle(cornerRadius: 17)
-                        .fill(LinearGradient(colors: [crimson, Color(red: 0.58, green: 0.01, blue: 0.06)],
-                                             startPoint: .leading, endPoint: .trailing))
-                }
+            HStack(spacing: 12) {
+                Image(systemName: "person.3.fill").font(.system(size: 17, weight: .semibold))
+                Text("Meus grupos").font(.system(size: 16, weight: .semibold, design: .rounded))
+                Spacer()
+                Image(systemName: "chevron.up").font(.system(size: 12, weight: .bold))
             }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(LinearGradient(colors: [crimson.opacity(0.85), Color(red: 0.58, green: 0.01, blue: 0.06).opacity(0.85)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 15))
         }
-        .buttonStyle(CategoryActionButtonStyle(enabled: sidebarStyle))
+        .buttonStyle(CategoryActionButtonStyle())
         .sheet(isPresented:$showing) {
             VStack(spacing:18) {
                 HStack {
-                    Text("Suporte").font(.title2.bold())
+                    Text("Meus grupos").font(.title2.bold())
                     Spacer()
                     Button { showing = false } label: {
                         Image(systemName:"xmark.circle.fill").font(.title2).foregroundStyle(.secondary).frame(width:44,height:44)
@@ -2636,7 +2603,7 @@ private struct DashboardFileRowContent: View, Equatable {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
                 .padding(2)
-                .frame(width: texture ? 58 : 47, height: texture ? 72 : 47)
+                .frame(width: texture ? 82 : 47, height: texture ? 96 : 47)
                 .overlay {
                     if !texture {
                         RoundedRectangle(cornerRadius: 12)
@@ -2666,8 +2633,8 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: texture ? 96 : 80)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .frame(height: texture ? 120 : 80)
+        .background(Color.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 20))
         .contentShape(RoundedRectangle(cornerRadius: 20))
     }
 }
@@ -2694,7 +2661,7 @@ private enum CatalogThumbnailCache {
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
                   kCGImageSourceCreateThumbnailWithTransform: true,
                   kCGImageSourceShouldCacheImmediately: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 204
+                  kCGImageSourceThumbnailMaxPixelSize: 276
               ] as CFDictionary) else { return nil }
         guard !Task.isCancelled else { return nil }
         let image = UIImage(cgImage: bitmap)
@@ -2737,7 +2704,7 @@ private struct CatalogSkinIcon: View, Equatable {
                         Image("ChristmasFileIcon").resizable().scaledToFit()
                     }
                 }
-                .frame(width: 54, height: 68)
+                .frame(width: 78, height: 92)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
                 Image("ChristmasFileIcon").resizable().interpolation(.high).scaledToFit()
