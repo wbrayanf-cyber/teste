@@ -903,11 +903,11 @@ private struct ExternalRedWordmark: View {
     }
 }
 
-// Static Christmas wallpaper: no Santa artwork or background animation.
-struct ExternalChristmasLoginBackground: View {
+// Static dashboard wallpaper; no continuous background animation.
+struct ExternalDashboardBackground: View {
     var body: some View {
         GeometryReader { geometry in
-            Image("ChristmasWallpaper")
+            Image("ExternalDashboardWallpaper")
                 .resizable()
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)

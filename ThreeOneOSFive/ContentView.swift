@@ -33,7 +33,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity)
             .background(Color.black.opacity(0.18))
         }
-        .background { ExternalChristmasLoginBackground().ignoresSafeArea() }
+        .background { ExternalDashboardBackground().ignoresSafeArea() }
         .overlay(alignment: .bottomTrailing) {
             Button { showChat = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right.fill")
@@ -267,7 +267,6 @@ private struct RoyalDashboardView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
-    @State private var showCategories = false
     @State private var ledClock = DashboardLEDClock()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var dashboardScenePhase
@@ -379,14 +378,15 @@ private struct RoyalDashboardView: View {
     @State private var aguardaCatalogo = false
     @State private var bundledImportPrepared = false
     @State private var activationMessage: String? = nil
+    @State private var activationCategory = "FF NORMAL"
     @State private var showActivationMessage = false
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String, String)] = [
         ("FF NORMAL", "flame.fill", "FF Normal"),
         ("FF MAX", "flame.fill", "FF MAX"),
-        ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
         ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
+        ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
         ("OUTROS", "shippingbox.fill", "Outros")
     ]
 
@@ -394,7 +394,7 @@ private struct RoyalDashboardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 11) {
                 deviceInfoList.padding(.bottom, 5)
-                topCategoryTiles.padding(.bottom, 5)
+                middleCategoryBar
                 categoryPanel
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
                 if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
@@ -449,88 +449,88 @@ private struct RoyalDashboardView: View {
             refreshAssetFiles()
 
         }
-        .accessibilityHidden(showActivationMessage)
-        .overlay {
-            if showActivationMessage {
-                ActivationResultPopup(message: activationMessage ?? "Não foi possível concluir a operação.") {
-                    showActivationMessage = false
-                }
-            }
+        .alert(activationAlertTitle, isPresented: $showActivationMessage) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(activationAlertText)
         }
 
     }
 
 
-    private var topCategoryTiles: some View {
+    private var activationAlertTitle: String {
+        if activationMessage == "ARQUIVO ATIVADO COM SUCESSO" { return "ATIVADO" }
+        if activationMessage == "ARQUIVO DESATIVADO COM SUCESSO" { return "DESATIVADO" }
+        return "Ativação do arquivo"
+    }
+
+    private var activationAlertText: String {
+        let activated = activationMessage == "ARQUIVO ATIVADO COM SUCESSO"
+        let deactivated = activationMessage == "ARQUIVO DESATIVADO COM SUCESSO"
+        guard activated || deactivated else {
+            return activationMessage ?? "Não foi possível concluir a operação."
+        }
+        switch activationCategory {
+        case "FF NORMAL", "FF MAX":
+            return activated ? "HS INJETADO COM SUCESSO!" : "HS DESATIVADO COM SUCESSO!"
+        case "HOLOGRAMA":
+            return activated ? "HOLOGRAMA INJETADO COM SUCESSO!" : "HOLOGRAMA DESATIVADO COM SUCESSO!"
+        case "TEXTURA":
+            return activated ? "TEXTURA ATIVADA COM SUCESSO!" : "TEXTURA DESATIVADA COM SUCESSO!"
+        default:
+            return activated ? "ARQUIVO ATIVADO COM SUCESSO!" : "ARQUIVO DESATIVADO COM SUCESSO!"
+        }
+    }
+
+    private func bottomCategoryTitle(_ key: String) -> String {
+        switch key {
+        case "FF NORMAL": return "NORMAL"
+        case "FF MAX": return "MAX"
+        case "HOLOGRAMA": return "HOLOGRAMAS"
+        case "TEXTURA": return "TEXTURAS"
+        default: return "OUTROS"
+        }
+    }
+
+    private var middleCategoryBar: some View {
         let accent = Color(red: 0.98, green: 0.13, blue: 0.19)
-        return VStack(spacing: 8) {
-            Button {
-                showCategories.toggle()
-            } label: {
-                Text("CATEGORIAS")
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-                    .tracking(0.7)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(accent, in: RoundedRectangle(cornerRadius: 14))
-                    .contentShape(RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(CategoryActionButtonStyle())
-            .accessibilityValue(showCategories ? "Aberto" : "Fechado")
-
-            if showCategories {
-                VStack(spacing: 7) {
-                    ForEach(categories, id: \.0) { item in
-                        let selected = selectedCategory == item.0
-                        Button {
-                            selectedCategory = item.0
-                            showCategories = false
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.1)
-                                    .font(.system(size: 19, weight: .semibold))
-                                    .foregroundStyle(selected ? Color.white : Color(white: 0.68))
-                                    .frame(width: 24)
-                                    .accessibilityHidden(true)
-                                Text(item.2.uppercased())
-                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                                    .tracking(0.35)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                if selected {
-                                    Circle()
-                                        .fill(accent)
-                                        .frame(width: 7, height: 7)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                            .foregroundStyle(selected ? Color.white : Color(white: 0.77))
-                            .padding(.horizontal, 14)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(selected ? accent.opacity(0.21) : Color(white: 0.07),
-                                        in: RoundedRectangle(cornerRadius: 13))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 13)
-                                    .strokeBorder(selected ? accent.opacity(0.88) : Color(white: 0.16), lineWidth: 1)
-                                    .allowsHitTesting(false)
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: 13))
-                        }
-                        .buttonStyle(CategoryActionButtonStyle())
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+        return HStack(spacing: 3) {
+            ForEach(categories, id: \.0) { item in
+                let selected = selectedCategory == item.0
+                Button {
+                    selectedCategory = item.0
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: item.1)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(selected ? accent : Color(white: 0.62))
+                            .frame(height: 22)
+                            .accessibilityHidden(true)
+                        Text(bottomCategoryTitle(item.0))
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundStyle(selected ? Color.white : Color(white: 0.68))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
                     }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(selected ? accent.opacity(0.19) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 11))
+                    .contentShape(Rectangle())
                 }
-                .padding(8)
-                .background(Color.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 17))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 17)
-                        .strokeBorder(outline, lineWidth: 1)
-                        .allowsHitTesting(false)
-                }
+                .buttonStyle(CategoryActionButtonStyle())
+                .accessibilityLabel(item.2)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
+        .padding(5)
+        .background(Color(white: 0.065), in: RoundedRectangle(cornerRadius: 17))
+        .overlay {
+            RoundedRectangle(cornerRadius: 17)
+                .strokeBorder(Color(white: 0.17), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .padding(.vertical, 3)
     }
-
 
     @ViewBuilder
     private var categoryPanel: some View {
@@ -775,6 +775,7 @@ private struct RoyalDashboardView: View {
 
     private func activateListedFile(_ file: ListedFile) {
         guard !activationBusy else { return }
+        activationCategory = selectedCategory
         if let id = packageID(for: file),
            let receipt = DevicePatchService.latestReceipt(projectID: id) {
             deactivateListedFile(file, receipt: receipt)
@@ -2605,70 +2606,6 @@ private struct TCConversationWallpaper: View, Equatable {
         .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-// Compact feedback is presented only after the actual operation completes.
-private struct ActivationResultPopup: View {
-    let message: String
-    let dismiss: () -> Void
-    private var activated: Bool { message == "ARQUIVO ATIVADO COM SUCESSO" }
-    private var deactivated: Bool { message == "ARQUIVO DESATIVADO COM SUCESSO" }
-    private var title: String {
-        activated ? "Arquivo ativado" : (deactivated ? "Arquivo desativado" : "Não concluído")
-    }
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.62)
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-            VStack(spacing: 12) {
-                HStack(spacing: 9) {
-                    Image(systemName: activated ? "checkmark.circle.fill" :
-                            (deactivated ? "minus.circle.fill" : "exclamationmark.triangle.fill"))
-                        .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(activated ? Color.green : Color.red)
-                        .accessibilityHidden(true)
-                    Text(title)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity)
-                if !activated && !deactivated {
-                    ScrollView {
-                        Text(message)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color(white: 0.78))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(maxHeight: 130)
-                }
-                Button(action: dismiss) {
-                    Text("OK")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 34)
-                        .background(Color(red: 0.86, green: 0.07, blue: 0.14),
-                                    in: RoundedRectangle(cornerRadius: 9))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(14)
-            .frame(maxWidth: 244)
-            .background(Color(white: 0.055), in: RoundedRectangle(cornerRadius: 18))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(Color(red: 0.45, green: 0.06, blue: 0.09), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .padding(16)
-            .accessibilityElement(children: .contain)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
