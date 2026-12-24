@@ -383,8 +383,8 @@ private struct RoyalDashboardView: View {
     private let red = Color(red: 1, green: 0, blue: 0)
     private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String, String)] = [
-        ("FF NORMAL", "flame.fill", "FF Normal"),
-        ("FF MAX", "flame.fill", "FF MAX"),
+        ("FF NORMAL", "crown.fill", "FF Normal"),
+        ("FF MAX", "crown.fill", "FF MAX"),
         ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
         ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
         ("OUTROS", "shippingbox.fill", "Outros")
@@ -484,8 +484,8 @@ private struct RoyalDashboardView: View {
 
     private func bottomCategoryTitle(_ key: String) -> String {
         switch key {
-        case "FF NORMAL": return "NORMAL"
-        case "FF MAX": return "MAX"
+        case "FF NORMAL": return "FF NORMAL"
+        case "FF MAX": return "FF MAX"
         case "HOLOGRAMA": return "HOLOGRAMAS"
         case "TEXTURA": return "TEXTURAS"
         default: return "OUTROS"
@@ -494,27 +494,25 @@ private struct RoyalDashboardView: View {
 
     private var middleCategoryBar: some View {
         let accent = Color(red: 0.98, green: 0.13, blue: 0.19)
-        return HStack(spacing: 3) {
+        return HStack(spacing: 0) {
             ForEach(categories, id: \.0) { item in
                 let selected = selectedCategory == item.0
                 Button {
                     selectedCategory = item.0
                 } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 4) {
                         Image(systemName: item.1)
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(selected ? accent : Color(white: 0.62))
                             .frame(height: 22)
                             .accessibilityHidden(true)
                         Text(bottomCategoryTitle(item.0))
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(selected ? Color.white : Color(white: 0.68))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(selected ? accent : Color(white: 0.68))
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(selected ? accent.opacity(0.19) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 11))
+                    .frame(maxWidth: .infinity, minHeight: 49)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(CategoryActionButtonStyle())
@@ -522,14 +520,8 @@ private struct RoyalDashboardView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(5)
-        .background(Color(white: 0.065), in: RoundedRectangle(cornerRadius: 17))
-        .overlay {
-            RoundedRectangle(cornerRadius: 17)
-                .strokeBorder(Color(white: 0.17), lineWidth: 1)
-                .allowsHitTesting(false)
-        }
-        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 1)
     }
 
     @ViewBuilder
