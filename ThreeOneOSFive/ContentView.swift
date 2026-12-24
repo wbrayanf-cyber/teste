@@ -59,6 +59,70 @@ struct ContentView: View {
 
 }
 
+// Shared LED clock; only visible border views observe its phase.
+private final class DashboardLEDClock: ObservableObject {
+    @Published private(set) var phase: Double = 0
+
+    @MainActor
+    func run() async {
+        var interval: UInt64 = 41_666_667
+        var ticksUntilPowerCheck = 0
+        while !Task.isCancelled {
+            if ticksUntilPowerCheck == 0 {
+                let process = ProcessInfo.processInfo
+                let thermal = process.thermalState
+                let conserve = process.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
+                interval = conserve ? 83_333_333 : 41_666_667
+                ticksUntilPowerCheck = conserve ? 12 : 24
+            }
+            ticksUntilPowerCheck -= 1
+            phase = Date().timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: 3.5) / 3.5
+            do { try await Task.sleep(nanoseconds: interval) }
+            catch { return }
+        }
+    }
+}
+
+private struct DashboardLEDBorder: View {
+    @ObservedObject var clock: DashboardLEDClock
+    let active: Bool
+    let animated: Bool
+
+    private static func gradient(base: Color) -> Gradient {
+        Gradient(stops: [
+            .init(color: base, location: 0),
+            .init(color: base, location: 0.64),
+            .init(color: Color(red: 0.58, green: 0.025, blue: 0.055), location: 0.73),
+            .init(color: Color.red.opacity(0.88), location: 0.81),
+            .init(color: Color(red: 1, green: 0.38, blue: 0.42), location: 0.85),
+            .init(color: Color(red: 1, green: 0.80, blue: 0.80), location: 0.87),
+            .init(color: .red, location: 0.90),
+            .init(color: Color(red: 0.55, green: 0.02, blue: 0.045), location: 0.95),
+            .init(color: base, location: 1)
+        ])
+    }
+    private static let inactiveGradient = gradient(base: Color(red: 0.26, green: 0.035, blue: 0.055))
+    private static let activeGradient = gradient(base: Color.red.opacity(0.82))
+
+    var body: some View {
+        Group {
+            if animated {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(AngularGradient(gradient: active ? Self.activeGradient : Self.inactiveGradient,
+                                                  center: .center, angle: .degrees(clock.phase * 360)),
+                                  lineWidth: 1.2)
+            } else {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(active ? Color.red.opacity(0.82) : Color(red: 0.26, green: 0.035, blue: 0.055),
+                                  lineWidth: 1.2)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct CategoryActionButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var enabled: Bool = true
@@ -203,6 +267,14 @@ private struct RoyalDashboardView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
+    @State private var showCategories = false
+    @State private var ledClock = DashboardLEDClock()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var dashboardScenePhase
+    private var shouldAnimateFileLEDs: Bool {
+        !reduceMotion && dashboardScenePhase == .active &&
+        !showActivationMessage && !listedFiles.isEmpty
+    }
     @State private var listedFilesByCategory: [String: [ListedFile]] = [:]
     private var listedFiles: [ListedFile] { listedFilesByCategory[selectedCategory] ?? [] }
     @State private var activeListedFileIDs: Set<String> = []
@@ -313,7 +385,6 @@ private struct RoyalDashboardView: View {
     private let categories: [(String, String, String)] = [
         ("FF NORMAL", "flame.fill", "FF Normal"),
         ("FF MAX", "flame.fill", "FF MAX"),
-        ("AP", "shield.lefthalf.filled", "AP"),
         ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
         ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
         ("OUTROS", "shippingbox.fill", "Outros")
@@ -342,6 +413,10 @@ private struct RoyalDashboardView: View {
             .padding(.bottom, 80)
         }
         .preferredColorScheme(.dark)
+        .task(id: shouldAnimateFileLEDs) {
+            guard shouldAnimateFileLEDs else { return }
+            await ledClock.run()
+        }
         .task {
             prepareBundledImports()
             await sincronizacaoAutomatica()
@@ -388,42 +463,70 @@ private struct RoyalDashboardView: View {
 
     private var topCategoryTiles: some View {
         let accent = Color(red: 0.98, green: 0.13, blue: 0.19)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8), count: 3), spacing: 8) {
-            ForEach(categories, id: \.0) { item in
-                let selected = selectedCategory == item.0
-                Button {
-                    guard !selected else { return }
-                    selectedCategory = item.0
-                } label: {
-                    VStack(spacing: 8) {
-                        Image(systemName: item.1)
-                            .font(.system(size: 25, weight: .semibold))
-                            .foregroundStyle(selected ? Color.white : Color(white: 0.68))
-                            .frame(height: 28)
-                            .accessibilityHidden(true)
-                        Text(item.2.uppercased())
-                            .font(.system(size: 10, weight: .heavy, design: .rounded))
-                            .tracking(0.5)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.66)
+        return VStack(spacing: 8) {
+            Button {
+                showCategories.toggle()
+            } label: {
+                Text("CATEGORIAS")
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(accent, in: RoundedRectangle(cornerRadius: 14))
+                    .contentShape(RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(CategoryActionButtonStyle())
+            .accessibilityValue(showCategories ? "Aberto" : "Fechado")
+
+            if showCategories {
+                VStack(spacing: 7) {
+                    ForEach(categories, id: \.0) { item in
+                        let selected = selectedCategory == item.0
+                        Button {
+                            selectedCategory = item.0
+                            showCategories = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.1)
+                                    .font(.system(size: 19, weight: .semibold))
+                                    .foregroundStyle(selected ? Color.white : Color(white: 0.68))
+                                    .frame(width: 24)
+                                    .accessibilityHidden(true)
+                                Text(item.2.uppercased())
+                                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                    .tracking(0.35)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                if selected {
+                                    Circle()
+                                        .fill(accent)
+                                        .frame(width: 7, height: 7)
+                                        .accessibilityHidden(true)
+                                }
+                            }
                             .foregroundStyle(selected ? Color.white : Color(white: 0.77))
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                            .background(selected ? accent.opacity(0.21) : Color(white: 0.07),
+                                        in: RoundedRectangle(cornerRadius: 13))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 13)
+                                    .strokeBorder(selected ? accent.opacity(0.88) : Color(white: 0.16), lineWidth: 1)
+                                    .allowsHitTesting(false)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 13))
+                        }
+                        .buttonStyle(CategoryActionButtonStyle())
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    .padding(.horizontal, 4)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 74)
-                    .background {
-                        RoundedRectangle(cornerRadius: 17)
-                            .fill(selected ? accent : Color.black.opacity(0.75))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 17)
-                            .strokeBorder(selected ? Color.white.opacity(0.25) : Color(white: 0.18), lineWidth: 1)
-                            .allowsHitTesting(false)
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 17))
                 }
-                .buttonStyle(CategoryActionButtonStyle())
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .padding(8)
+                .background(Color.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 17))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17)
+                        .strokeBorder(outline, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -467,11 +570,9 @@ private struct RoyalDashboardView: View {
                                                 photo: photo)
                             .equatable()
                             .overlay {
-                                RoundedRectangle(cornerRadius: 20)
-                                    .strokeBorder(activeListedFileIDs.contains(file.id) ? Color.red.opacity(0.82) : outline,
-                                                  lineWidth: 1.2)
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
+                                DashboardLEDBorder(clock: ledClock,
+                                                   active: activeListedFileIDs.contains(file.id),
+                                                   animated: shouldAnimateFileLEDs)
                             }
                     }
                     .buttonStyle(.plain)

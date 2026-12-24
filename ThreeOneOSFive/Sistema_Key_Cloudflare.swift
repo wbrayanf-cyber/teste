@@ -456,9 +456,9 @@ struct LicenseGateCloudflare<Content: View>: View {
     private var loginScreen: some View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    ExternalChristmasWordmark()
-                        .padding(.bottom, 12)
+                VStack(spacing: 16) {
+                    ExternalRedWordmark()
+                        .padding(.bottom, 10)
 
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 12) {
@@ -476,11 +476,11 @@ struct LicenseGateCloudflare<Content: View>: View {
                                 .onSubmit { submit() }
                         }
                         .padding(.horizontal, 15)
-                        .frame(height: 52)
-                        .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
+                        .frame(height: 46)
+                        .background(Color(red: 0.065, green: 0.025, blue: 0.03), in: RoundedRectangle(cornerRadius: 13))
                         .overlay {
                             RoundedRectangle(cornerRadius: 13)
-                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.82) : Color(white: 0.25), lineWidth: 1)
+                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.82) : Color.red.opacity(0.27), lineWidth: 1)
                         }
 
                         Button(action: submit) {
@@ -495,41 +495,42 @@ struct LicenseGateCloudflare<Content: View>: View {
                                 Spacer()
                             }
                             .foregroundStyle(.white)
-                            .frame(height: 52)
+                            .frame(height: 46)
                             .background(
                                 LinearGradient(colors: [Color(red: 0.96, green: 0.035, blue: 0.085),
                                                         Color(red: 0.67, green: 0.012, blue: 0.045)],
                                                startPoint: .topLeading, endPoint: .bottomTrailing),
                                 in: RoundedRectangle(cornerRadius: 13)
                             )
-                            .shadow(color: Color.red.opacity(0.20), radius: 10, y: 3)
+                            .shadow(color: Color.red.opacity(0.33), radius: 12, y: 4)
                         }
                         .buttonStyle(.plain)
                         .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         if let contact = URL(string: "https://wa.me/5521979011092") {
                             Link(destination: contact) {
-                                HStack(spacing: 8) {
+                                HStack(spacing: 7) {
                                     Image(systemName: "bubble.left.fill")
-                                        .foregroundStyle(Color(red: 0.22, green: 0.82, blue: 0.40))
+                                        .font(.system(size: 12, weight: .semibold))
                                         .accessibilityHidden(true)
                                     Text("Adquirir acesso")
-                                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                    Image(systemName: "arrow.up.right")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .accessibilityHidden(true)
+                                        .font(.system(size: 12, weight: .bold, design: .rounded))
                                 }
                                 .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 45)
+                                .padding(.horizontal, 18)
+                                .frame(height: 34)
+                                .background(Color(red: 0.15, green: 0.02, blue: 0.035), in: Capsule())
+                                .overlay { Capsule().strokeBorder(Color.red.opacity(0.42), lineWidth: 1) }
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
+                            .frame(maxWidth: .infinity)
                             .buttonStyle(.plain)
                             .accessibilityLabel("Adquirir acesso pelo WhatsApp")
                         }
                         if !message.isEmpty { avisoLogin }
                     }
-                    .padding(18)
-                    .frame(maxWidth: 354)
+                    .frame(maxWidth: 290)
 
                     ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
                 }
@@ -538,7 +539,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background { ExternalChristmasLoginBackground().ignoresSafeArea() }
+        .background { ExternalRedLoginBackdrop().ignoresSafeArea() }
         .preferredColorScheme(.dark)
     }
 
@@ -799,61 +800,120 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Original Christmas edition artwork, rendered once as a bounded image.
-private struct ExternalChristmasWordmark: View {
+// Non-seasonal brand mark for the black-and-red login.
+private struct ExternalRedLoginBackdrop: View {
     var body: some View {
-        Image("ChristmasExternalWordmark")
-            .resizable()
-            .scaledToFit()
-            .frame(maxWidth: 340)
-            .frame(height: 120)
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("External")
+        ZStack {
+            Color.black
+            RadialGradient(
+                colors: [Color(red: 0.23, green: 0.012, blue: 0.035), .black],
+                center: UnitPoint(x: 0.5, y: 0.35),
+                startRadius: 12, endRadius: 290
+            )
+            Canvas { context, size in
+                for i in 0..<62 {
+                    let x = CGFloat((i * 137 + 31) % 997) / 997 * size.width
+                    let y = CGFloat((i * 173 + 97) % 991) / 991 * size.height
+                    let radius: CGFloat = i % 9 == 0 ? 1.7 : 0.7
+                    let dot = Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2))
+                    context.fill(dot, with: .color(Color.red.opacity(i % 9 == 0 ? 0.52 : 0.20)))
+                }
+                for i in 0..<3 {
+                    let w = size.width * (1.25 + CGFloat(i) * 0.18)
+                    let h = w * 0.42
+                    var orbit = context
+                    orbit.translateBy(x: size.width * 0.5, y: size.height * 0.34)
+                    orbit.rotate(by: .degrees(-24))
+                    orbit.stroke(Path(ellipseIn: CGRect(x: -w/2, y: -h/2, width: w, height: h)),
+                                 with: .color(Color.red.opacity(0.065)), lineWidth: 0.8)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
 
-// Original Christmas wallpaper with Santa walking on the snowy ground.
-// Decorative animation is separate from login controls and pauses off-screen.
-struct ExternalChristmasLoginBackground: View {
+private struct ExternalRedWordmark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var orbitRotation = 0.0
 
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
-            let santaHeight = min(height * 0.19, 166)
+        VStack(spacing: 11) {
             ZStack {
-                Color.black
-                Image("ChristmasWallpaper")
+                Circle()
+                    .strokeBorder(Color.red.opacity(0.12), lineWidth: 1)
+                    .frame(width: 216, height: 216)
+                Circle()
+                    .strokeBorder(Color.red.opacity(0.24), style: StrokeStyle(lineWidth: 1, dash: [2, 7]))
+                    .frame(width: 200, height: 200)
+                Circle()
+                    .trim(from: 0.02, to: 0.40)
+                    .stroke(LinearGradient(colors: [.clear, .red, Color(red: 1, green: 0.50, blue: 0.54)],
+                                           startPoint: .bottomLeading, endPoint: .topTrailing),
+                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .frame(width: 188, height: 188)
+                    .rotationEffect(.degrees(orbitRotation))
+                    .shadow(color: .red.opacity(0.8), radius: 7)
+                Circle()
+                    .trim(from: 0.53, to: 0.77)
+                    .stroke(Color.red.opacity(0.53), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 188, height: 188)
+                    .rotationEffect(.degrees(orbitRotation))
+                Image("ExternalRedLoginLogo")
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: width, height: height)
-                    .clipped()
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0,
-                                        paused: reduceMotion || scenePhase != .active)) { tick in
-                    let time = tick.date.timeIntervalSinceReferenceDate
-                    let phase = time.truncatingRemainder(dividingBy: 16) / 16
-                    let movingRight = phase < 0.5
-                    let position = movingRight ? phase * 2 : (1 - phase) * 2
-                    let x = reduceMotion ? width * 0.50 : width * (0.30 + 0.40 * CGFloat(position))
-                    let step = reduceMotion ? 0.0 : sin(time * .pi * 2.0)
-                    let ground = height * 0.975
-                    Image("ChristmasSantaGround")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: santaHeight)
-                        .scaleEffect(x: reduceMotion || movingRight ? 1 : -1,
-                                     y: 1 + CGFloat(step) * 0.008,
-                                     anchor: .bottom)
-                        .rotationEffect(.degrees(step * 1.2), anchor: .bottom)
-                        .position(x: x, y: ground - santaHeight / 2)
-                }
-                .frame(width: width, height: height)
-                .clipped()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 146, height: 146)
+                    .clipShape(Circle())
+                    .overlay {
+                        Circle().strokeBorder(Color.red.opacity(0.85), lineWidth: 1)
+                    }
+                    .shadow(color: .red.opacity(0.40), radius: 14)
             }
-            .frame(width: width, height: height)
+            .frame(width: 220, height: 220)
+            .accessibilityHidden(true)
+
+            Text("EXTERNAL")
+                .font(.system(size: 36, weight: .black, design: .rounded))
+                .italic()
+                .tracking(3)
+                .foregroundStyle(LinearGradient(colors: [.white, Color(white: 0.70), .white],
+                                                startPoint: .top, endPoint: .bottom))
+                .shadow(color: .red.opacity(0.55), radius: 12)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            HStack(spacing: 5) {
+                Capsule().fill(Color.red.opacity(0.30)).frame(width: 28, height: 1)
+                Circle().fill(Color.red).frame(width: 4, height: 4)
+                Capsule().fill(Color.red.opacity(0.30)).frame(width: 28, height: 1)
+            }
+            .accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("External")
+        .onAppear {
+            guard !reduceMotion else { return }
+            orbitRotation = 0
+            withAnimation(.linear(duration: 18).repeatForever(autoreverses: false)) {
+                orbitRotation = 360
+            }
+        }
+        .onDisappear { orbitRotation = 0 }
+    }
+}
+
+// Static Christmas wallpaper: no Santa artwork or background animation.
+struct ExternalChristmasLoginBackground: View {
+    var body: some View {
+        GeometryReader { geometry in
+            Image("ChristmasWallpaper")
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
+        }
+        .background(Color.black)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
