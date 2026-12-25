@@ -317,8 +317,7 @@ private struct RoyalDashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var dashboardScenePhase
     private var shouldAnimateFileLEDs: Bool {
-        !reduceMotion && dashboardScenePhase == .active &&
-        !showActivationMessage && !listedFiles.isEmpty
+        !reduceMotion && dashboardScenePhase == .active && !listedFiles.isEmpty
     }
     @State private var listedFilesByCategory: [String: [ListedFile]] = [:]
     private var listedFiles: [ListedFile] { listedFilesByCategory[selectedCategory] ?? [] }
@@ -491,14 +490,53 @@ private struct RoyalDashboardView: View {
             refreshAssetFiles()
 
         }
-        .alert(activationAlertTitle, isPresented: $showActivationMessage) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(activationAlertText)
+        .overlay(alignment: .center) {
+            if showActivationMessage {
+                activationNotice
+                    .padding(.horizontal, 24)
+                    .zIndex(1)
+            }
         }
 
     }
 
+
+    // Inline confirmation: no system alert presentation or dimming layer.
+    private var activationNotice: some View {
+        VStack(spacing: 10) {
+            Text(activationAlertTitle)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
+            Text(activationAlertText)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.88))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Divider().overlay(Color.white.opacity(0.08))
+            Button {
+                showActivationMessage = false
+            } label: {
+                Text("OK")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(red: 1, green: 0.18, blue: 0.24))
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 17)
+        .padding(.bottom, 6)
+        .frame(maxWidth: 280)
+        .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(Color(white: 0.24), lineWidth: 1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { showActivationMessage = false }
+    }
 
     private var activationAlertTitle: String {
         if activationMessage == "ARQUIVO ATIVADO COM SUCESSO" { return "ATIVADO" }
@@ -542,19 +580,24 @@ private struct RoyalDashboardView: View {
                 Button {
                     selectedCategory = item.0
                 } label: {
-                    VStack(spacing: 4) {
+                    VStack(spacing: 5) {
                         Image(systemName: item.1)
-                            .font(.system(size: 19, weight: .semibold))
+                            .font(.system(size: 25, weight: .semibold))
                             .foregroundStyle(selected ? accent : Color(white: 0.62))
-                            .frame(height: 22)
+                            .frame(height: 29)
                             .accessibilityHidden(true)
                         Text(bottomCategoryTitle(item.0))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(selected ? accent : Color(white: 0.68))
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
+                        Capsule()
+                            .fill(selected ? accent : Color.clear)
+                            .frame(width: 40, height: 2.5)
+                            .padding(.top, 1)
+                            .accessibilityHidden(true)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 49)
+                    .frame(maxWidth: .infinity, minHeight: 68)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(CategoryActionButtonStyle())
@@ -613,7 +656,7 @@ private struct RoyalDashboardView: View {
                         .buttonStyle(.plain)
                         .padding(.horizontal, 4)
                         .accessibilityAddTraits(activeListedFileIDs.contains(file.id) ? .isSelected : [])
-                        .disabled(activationBusy || showActivationMessage)
+                        .disabled(activationBusy)
                     }
                 }
             }
@@ -811,7 +854,7 @@ private struct RoyalDashboardView: View {
     }
 
     private func activateListedFile(_ file: ListedFile) {
-        guard !activationBusy else { return }
+        guard !activationBusy, !showActivationMessage else { return }
         activationCategory = selectedCategory
         if let id = packageID(for: file),
            let receipt = DevicePatchService.latestReceipt(projectID: id) {
