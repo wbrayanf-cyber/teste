@@ -216,6 +216,45 @@ private struct CategoryActionButtonStyle: ButtonStyle {
     }
 }
 
+// Equal measured status-card widths and heights, independent of their labels.
+private struct EqualStatusCardGrid: Layout {
+    private let spacing: CGFloat = 8
+    private let minimumCardHeight: CGFloat = 64
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width: CGFloat
+        if let proposedWidth = proposal.width, proposedWidth.isFinite {
+            width = max(0, proposedWidth)
+        } else {
+            let idealCardWidth = subviews.map { $0.sizeThatFits(.unspecified).width }
+                .filter { $0.isFinite }.max() ?? 0
+            width = idealCardWidth * 2 + spacing
+        }
+        let cardWidth = max(0, (width - spacing) / 2)
+        let cardProposal = ProposedViewSize(width: cardWidth, height: nil)
+        let cardHeight = max(minimumCardHeight,
+                             subviews.map { $0.sizeThatFits(cardProposal).height }
+                                 .filter { $0.isFinite }.max() ?? 0)
+        let rows = (subviews.count + 1) / 2
+        return CGSize(width: width,
+                      height: CGFloat(rows) * cardHeight + CGFloat(max(0, rows - 1)) * spacing)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let rows = (subviews.count + 1) / 2
+        guard rows > 0 else { return }
+        let cardWidth = max(0, (bounds.width - spacing) / 2)
+        let cardHeight = max(0, (bounds.height - CGFloat(rows - 1) * spacing) / CGFloat(rows))
+        let cardProposal = ProposedViewSize(width: cardWidth, height: cardHeight)
+        for (index, card) in subviews.enumerated() {
+            card.place(at: CGPoint(x: bounds.minX + CGFloat(index % 2) * (cardWidth + spacing),
+                                    y: bounds.minY + CGFloat(index / 2) * (cardHeight + spacing)),
+                       anchor: .topLeading, proposal: cardProposal)
+        }
+    }
+}
+
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
     @Environment(\.licenseExpiry) private var licenseExpiry
@@ -267,7 +306,8 @@ private struct RoyalDashboardView: View {
 
     // The actual device and license values are unchanged; only their layout changes.
     private func infoRow(_ icon: String, label: String, value: String,
-                         tint: Color, color: Color = .white) -> some View {
+                         tint: Color, color: Color = .white,
+                         compactValue: Bool = false) -> some View {
         HStack(spacing: 8) {
             infoTile(icon, tint: tint, size: 32)
             VStack(alignment: .leading, spacing: 4) {
@@ -279,18 +319,18 @@ private struct RoyalDashboardView: View {
                     .minimumScaleFactor(0.75)
 
                 Text(value)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .font(.system(size: compactValue ? 11 : 13, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(color)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.74)
+                    .lineLimit(compactValue ? 1 : 2)
+                    .minimumScaleFactor(compactValue ? 0.68 : 0.74)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 14)
                 .fill(Color.black)
@@ -317,12 +357,14 @@ private struct RoyalDashboardView: View {
         } else if let deadline = licenseExpiry {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
+                // Keep the complete countdown on one line in the license tile.
                 let remaining = seconds <= 0 ? "Expirada" :
-                    String(format: "%02dd %02dh %02dm %02ds",
+                    String(format: "%02dD %02dH %02dM %02dS",
                            seconds / 86400, (seconds % 86400) / 3600,
                            (seconds % 3600) / 60, seconds % 60)
                 infoRow("key.fill", label: "Licença", value: remaining, tint: Color(red: 1, green: 0.78, blue: 0.15),
-                        color: seconds <= 86400 ? .red : .green)
+                        color: seconds <= 86400 ? .red : .green,
+                        compactValue: seconds > 0)
             }
         } else {
             infoRow("key.fill", label: "Licença", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
@@ -364,7 +406,7 @@ private struct RoyalDashboardView: View {
         return VStack(alignment: .leading, spacing: 10) {
             sectionHeading("STATUS DO IPHONE", icon: "iphone")
 
-            LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
+            EqualStatusCardGrid {
                 infoRow("apple.logo", label: "iOS", value: AppInfo.osVersion, tint: .red)
                 infoRow("iphone", label: "Dispositivo", value: Self.phoneModelName, tint: .red)
                 infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
