@@ -458,9 +458,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    Spacer(minLength: 24)
-
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .center, spacing: 12) {
                         ExternalAnimatedLoginWordmark()
                             .frame(maxWidth: 328)
                             .frame(height: 144)
@@ -501,7 +499,8 @@ struct LicenseGateCloudflare<Content: View>: View {
                                 Spacer()
                             }
                             .foregroundStyle(.white)
-                            .frame(width: 180, height: 32)
+                            .frame(maxWidth: 280)
+                            .frame(height: 32)
                             .background(Color(red: 0.91, green: 0.035, blue: 0.10),
                                         in: RoundedRectangle(cornerRadius: 9))
                             .frame(height: 44)
@@ -520,7 +519,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                                     Text("Adquirir acesso")
                                         .font(.system(size: 13, weight: .semibold))
                                 }
-                                .foregroundStyle(Color(red: 1, green: 0.31, blue: 0.36))
+                                .foregroundStyle(Color(red: 0.16, green: 0.83, blue: 0.39))
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
                             }
@@ -528,14 +527,17 @@ struct LicenseGateCloudflare<Content: View>: View {
                             .accessibilityLabel("Adquirir acesso pelo WhatsApp")
                         }
                         if !message.isEmpty { avisoLogin }
-                        ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 4)
-
                     }
-                    .frame(maxWidth: 340, alignment: .leading)
+                    .frame(maxWidth: 340)
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 22)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity,
+                           minHeight: max(0, geometry.size.height - 62),
+                           alignment: .center)
+
+                    ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 62, alignment: .center)
                 }
                 .frame(maxWidth: 460, minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)

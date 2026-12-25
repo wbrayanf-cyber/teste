@@ -1,4 +1,5 @@
 import CryptoKit
+import QuartzCore
 import Foundation
 import ImageIO
 import SwiftUI
@@ -44,33 +45,8 @@ struct ContentView: View {
 
 }
 
-// Shared LED clock; only visible border views observe its phase.
-private final class DashboardLEDClock: ObservableObject {
-    @Published private(set) var phase: Double = 0
-
-    @MainActor
-    func run() async {
-        var interval: UInt64 = 41_666_667
-        var ticksUntilPowerCheck = 0
-        while !Task.isCancelled {
-            if ticksUntilPowerCheck == 0 {
-                let process = ProcessInfo.processInfo
-                let thermal = process.thermalState
-                let conserve = process.isLowPowerModeEnabled || thermal == .serious || thermal == .critical
-                interval = conserve ? 83_333_333 : 41_666_667
-                ticksUntilPowerCheck = conserve ? 12 : 24
-            }
-            ticksUntilPowerCheck -= 1
-            phase = Date().timeIntervalSinceReferenceDate
-                .truncatingRemainder(dividingBy: 3.5) / 3.5
-            do { try await Task.sleep(nanoseconds: interval) }
-            catch { return }
-        }
-    }
-}
-
+// Native compositing keeps the LED off the SwiftUI view update loop.
 private struct DashboardLEDBorder: View {
-    let clock: DashboardLEDClock
     let active: Bool
     let animated: Bool
     @State private var visible = false
@@ -78,7 +54,7 @@ private struct DashboardLEDBorder: View {
     var body: some View {
         Group {
             if animated && visible {
-                DashboardAnimatedLEDStroke(clock: clock, active: active)
+                DashboardNativeLEDStroke(active: active)
             } else {
                 RoundedRectangle(cornerRadius: 18)
                     .strokeBorder(active ? Color.red.opacity(0.82) : Color(red: 0.26, green: 0.035, blue: 0.055),
@@ -92,32 +68,106 @@ private struct DashboardLEDBorder: View {
     }
 }
 
-private struct DashboardAnimatedLEDStroke: View {
-    @ObservedObject var clock: DashboardLEDClock
+private struct DashboardNativeLEDStroke: UIViewRepresentable {
     let active: Bool
 
-    private static func gradient(base: Color) -> Gradient {
-        Gradient(stops: [
-            .init(color: base, location: 0),
-            .init(color: base, location: 0.64),
-            .init(color: Color(red: 0.58, green: 0.025, blue: 0.055), location: 0.73),
-            .init(color: Color.red.opacity(0.88), location: 0.81),
-            .init(color: Color(red: 1, green: 0.38, blue: 0.42), location: 0.85),
-            .init(color: Color(red: 1, green: 0.80, blue: 0.80), location: 0.87),
-            .init(color: .red, location: 0.90),
-            .init(color: Color(red: 0.55, green: 0.02, blue: 0.045), location: 0.95),
-            .init(color: base, location: 1)
-        ])
+    func makeUIView(context: Context) -> DashboardLEDLayerView {
+        let view = DashboardLEDLayerView(frame: .zero)
+        view.configure(active: active)
+        return view
     }
-    private static let inactiveGradient = gradient(base: Color(red: 0.26, green: 0.035, blue: 0.055))
-    private static let activeGradient = gradient(base: Color.red.opacity(0.82))
 
-    var body: some View {
-        RoundedRectangle(cornerRadius: 18)
-            .strokeBorder(AngularGradient(gradient: active ? Self.activeGradient : Self.inactiveGradient,
-                                          center: .center, angle: .degrees(clock.phase * 360)),
-                          lineWidth: 1.2)
+    func updateUIView(_ uiView: DashboardLEDLayerView, context: Context) {
+        uiView.configure(active: active)
     }
+
+    static func dismantleUIView(_ uiView: DashboardLEDLayerView, coordinator: ()) {
+        uiView.stopLED()
+    }
+}
+
+private final class DashboardLEDLayerView: UIView {
+    private let borderContainer = CALayer()
+    private let gradient = CAGradientLayer()
+    private let outline = CAShapeLayer()
+    private var configuredActive: Bool?
+    private let animationKey = "dashboard-led"
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        gradient.type = .conic
+        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+        gradient.endPoint = CGPoint(x: 0.5, y: 0)
+        gradient.locations = [0, 0.64, 0.73, 0.81, 0.85, 0.87, 0.90, 0.95, 1]
+        outline.fillColor = UIColor.clear.cgColor
+        outline.strokeColor = UIColor.white.cgColor
+        outline.lineWidth = 1.2
+        borderContainer.mask = outline
+        borderContainer.addSublayer(gradient)
+        layer.addSublayer(borderContainer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("DashboardLEDLayerView is programmatic") }
+
+    func configure(active: Bool) {
+        guard configuredActive != active else { return }
+        configuredActive = active
+        let base = active ? UIColor.red.withAlphaComponent(0.82) :
+            UIColor(red: 0.26, green: 0.035, blue: 0.055, alpha: 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.colors = [
+            base.cgColor, base.cgColor,
+            UIColor(red: 0.58, green: 0.025, blue: 0.055, alpha: 1).cgColor,
+            UIColor.red.withAlphaComponent(0.88).cgColor,
+            UIColor(red: 1, green: 0.38, blue: 0.42, alpha: 1).cgColor,
+            UIColor(red: 1, green: 0.8, blue: 0.8, alpha: 1).cgColor,
+            UIColor.red.cgColor,
+            UIColor(red: 0.55, green: 0.02, blue: 0.045, alpha: 1).cgColor,
+            base.cgColor
+        ]
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 2, bounds.height > 2 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        borderContainer.frame = bounds
+        outline.frame = borderContainer.bounds
+        outline.path = UIBezierPath(roundedRect: borderContainer.bounds.insetBy(dx: 0.6, dy: 0.6),
+                                    cornerRadius: 17.4).cgPath
+        let side = hypot(bounds.width, bounds.height) + 2
+        gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        gradient.position = CGPoint(x: borderContainer.bounds.midX, y: borderContainer.bounds.midY)
+        CATransaction.commit()
+        startLEDIfNeeded()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { stopLED() } else { startLEDIfNeeded() }
+    }
+
+    private func startLEDIfNeeded() {
+        guard window != nil, bounds.width > 2, bounds.height > 2,
+              gradient.animation(forKey: animationKey) == nil else { return }
+        let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
+        rotation.fromValue = 0
+        rotation.toValue = Double.pi * 2
+        rotation.duration = 3.5
+        rotation.repeatCount = .infinity
+        rotation.timingFunction = CAMediaTimingFunction(name: .linear)
+        rotation.beginTime = gradient.convertTime(CACurrentMediaTime(), from: nil)
+            - CACurrentMediaTime().truncatingRemainder(dividingBy: rotation.duration)
+        gradient.add(rotation, forKey: animationKey)
+    }
+
+    func stopLED() { gradient.removeAnimation(forKey: animationKey) }
 }
 
 private struct CategoryActionButtonStyle: ButtonStyle {
@@ -264,7 +314,6 @@ private struct RoyalDashboardView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
     @ObservedObject private var recursos = RecursosOnlineSync.shared
     @State private var selectedCategory = "FF NORMAL"
-    @State private var ledClock = DashboardLEDClock()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var dashboardScenePhase
     private var shouldAnimateFileLEDs: Bool {
@@ -410,10 +459,6 @@ private struct RoyalDashboardView: View {
             .padding(.bottom, 80)
         }
         .preferredColorScheme(.dark)
-        .task(id: shouldAnimateFileLEDs) {
-            guard shouldAnimateFileLEDs else { return }
-            await ledClock.run()
-        }
         .task {
             prepareBundledImports()
             await sincronizacaoAutomatica()
@@ -548,27 +593,28 @@ private struct RoyalDashboardView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
             } else {
-                ForEach(listedFiles) { file in
-                    let photo = texture ? recursos.skin(file.sourceName) : nil
-                    let name = file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name
-                    let title = photo?.titulo.isEmpty == false ? (photo?.titulo ?? name) : name
-                    Button {
-                        activateListedFile(file)
-                    } label: {
-                        DashboardFileRowContent(title: title, category: categoryTitle,
-                                                texture: texture, active: activeListedFileIDs.contains(file.id),
-                                                photo: photo)
-                            .equatable()
-                            .overlay {
-                                DashboardLEDBorder(clock: ledClock,
-                                                   active: activeListedFileIDs.contains(file.id),
-                                                   animated: shouldAnimateFileLEDs)
-                            }
+                LazyVStack(spacing: 11) {
+                    ForEach(listedFiles) { file in
+                        let photo = texture ? recursos.skin(file.sourceName) : nil
+                        let name = file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name
+                        let title = photo?.titulo.isEmpty == false ? (photo?.titulo ?? name) : name
+                        Button {
+                            activateListedFile(file)
+                        } label: {
+                            DashboardFileRowContent(title: title, category: categoryTitle,
+                                                    texture: texture, active: activeListedFileIDs.contains(file.id),
+                                                    photo: photo)
+                                .equatable()
+                                .overlay {
+                                    DashboardLEDBorder(active: activeListedFileIDs.contains(file.id),
+                                                       animated: shouldAnimateFileLEDs)
+                                }
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 4)
+                        .accessibilityAddTraits(activeListedFileIDs.contains(file.id) ? .isSelected : [])
+                        .disabled(activationBusy || showActivationMessage)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 4)
-                    .accessibilityAddTraits(activeListedFileIDs.contains(file.id) ? .isSelected : [])
-                    .disabled(activationBusy || showActivationMessage)
                 }
             }
         } else {
@@ -1225,7 +1271,15 @@ final class RecursosOnlineSync: ObservableObject {
                         conhecidas: prior.mapValues { _ in true }, cursor: cursor))
                     let (raw, response) = try await ProtectedOnlineStorage.session.data(for: req)
                     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                    let page = try JSONDecoder().decode(PhotoPage.self, from: raw)
+                    let decodePage = Task.detached(priority: .utility) {
+                        try JSONDecoder().decode(PhotoPage.self, from: raw)
+                    }
+                    let page = try await withTaskCancellationHandler {
+                        try await decodePage.value
+                    } onCancel: {
+                        decodePage.cancel()
+                    }
+                    try Task.checkCancellation()
                     for item in page.fotos {
                         let photo: SkinPhoto
                         if let cached = prior[item.rev] { photo = cached }
@@ -1540,28 +1594,68 @@ private struct CallProtectedDashboard: View {
 }
 
 private struct CommunityLinksButton: View {
+    @State private var showing = false
     private let crimson = Color(red: 0.87, green: 0.035, blue: 0.105)
+    private let links = [
+        ("Grupo de chat", "person.3.fill", "https://chat.whatsapp.com/GqofVhibOEC5xQOHjH9a17?s=cl&p=i&iam=2"),
+        ("Canal de atualizações", "megaphone.fill", "https://whatsapp.com/channel/0029VbDxKHz11ulJbTQFFV0P")
+    ]
 
     var body: some View {
-        if let channel = URL(string: "https://whatsapp.com/channel/0029VbDxKHz11ulJbTQFFV0P") {
-            Link(destination: channel) {
-                HStack(spacing: 12) {
-                    Image(systemName: "megaphone.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Canal de atualizações")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 12, weight: .bold))
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(LinearGradient(colors: [crimson.opacity(0.85), Color(red: 0.58, green: 0.01, blue: 0.06).opacity(0.85)],
-                                           startPoint: .leading, endPoint: .trailing),
-                            in: RoundedRectangle(cornerRadius: 15))
+        Button { showing = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.3.fill").font(.system(size: 17, weight: .semibold))
+                Text("Meus grupos").font(.system(size: 16, weight: .semibold, design: .rounded))
+                Spacer()
+                Image(systemName: "chevron.up").font(.system(size: 12, weight: .bold))
             }
-            .buttonStyle(CategoryActionButtonStyle())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(LinearGradient(colors: [crimson.opacity(0.85), Color(red: 0.58, green: 0.01, blue: 0.06).opacity(0.85)],
+                                       startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 15))
+        }
+        .buttonStyle(CategoryActionButtonStyle())
+        .sheet(isPresented: $showing) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("Meus grupos").font(.title2.bold())
+                    Spacer()
+                    Button { showing = false } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2).foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel("Fechar")
+                }
+                ForEach(links.indices, id: \.self) { index in
+                    let item = links[index]
+                    if let url = URL(string: item.2) {
+                        Link(destination: url) {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.1)
+                                    .foregroundStyle(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(crimson, in: Circle())
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.0).font(.headline).foregroundStyle(.white)
+                                    Text("WhatsApp").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "arrow.up.right").foregroundStyle(.white)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 18))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+            .background(Color(white: 0.05).ignoresSafeArea())
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.dark)
         }
     }
 }
@@ -1690,27 +1784,32 @@ private struct CatalogSkinIcon: View, Equatable {
                 }
                 .frame(width: 78, height: 92)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
+                .task(id: photoKey) {
+                    guard let key = photoKey, let photo else {
+                        loadedKey = nil
+                        thumbnail = nil
+                        return
+                    }
+                    if let cached = CatalogThumbnailCache.cached(key) {
+                        thumbnail = cached
+                        loadedKey = key
+                        return
+                    }
+                    let image = await CatalogThumbnailDecoder.shared.decode(photo.jpg, key: key)
+                    guard !Task.isCancelled else { return }
+                    thumbnail = image
+                    loadedKey = key
+                }
+                .onDisappear {
+                    thumbnail = nil
+                    loadedKey = nil
+                }
             } else {
                 Image("ExternalFileIcon").resizable().interpolation(.high).scaledToFit()
             }
         }
         .accessibilityHidden(true)
-        .task(id: photoKey) {
-            guard let key = photoKey, let photo else {
-                loadedKey = nil
-                thumbnail = nil
-                return
-            }
-            if let cached = CatalogThumbnailCache.cached(key) {
-                thumbnail = cached
-                loadedKey = key
-                return
-            }
-            let image = await CatalogThumbnailDecoder.shared.decode(photo.jpg, key: key)
-            guard !Task.isCancelled else { return }
-            thumbnail = image
-            loadedKey = key
-        }
+
     }
 }
 
