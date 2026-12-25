@@ -5,6 +5,8 @@ import ImageIO
 import SwiftUI
 import UIKit
 
+private let dashboardOutlineRed = Color(red: 0.29, green: 0.045, blue: 0.085)
+
 struct ContentView: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
     @EnvironmentObject private var patchStore: PatchProjectStore
@@ -21,51 +23,62 @@ struct ContentView: View {
         ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
     }
 
-    var body: some View {
-        CallProtectedDashboard()
-        .safeAreaInset(edge: .top, spacing: 0) {
-            HStack(spacing: 10) {
-                Image("ExternalFileIcon")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 39, height: 39)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(Color.red.opacity(0.50), lineWidth: 1)
-                    }
-                    .accessibilityHidden(true)
+    private var externalFixedHeader: some View {
+        HStack(spacing: 10) {
+            Image("ExternalFileIcon")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 39, height: 39)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(Color.red.opacity(0.50), lineWidth: 1)
+                }
+                .accessibilityHidden(true)
 
-                Text("EXTERNAL iOS")
-                    .font(.system(size: 18, weight: .heavy, design: .rounded))
-                    .tracking(0.4)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                    .accessibilityAddTraits(.isHeader)
+            Text("EXTERNAL iOS")
+                .font(.system(size: 18, weight: .heavy, design: .rounded))
+                .tracking(0.4)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
+                .accessibilityAddTraits(.isHeader)
 
-                Spacer(minLength: 2)
-                activeUsersBadge
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background {
-                RoundedRectangle(cornerRadius: 18)
-                    .fill(Color(red: 0.045, green: 0.037, blue: 0.043))
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(LinearGradient(
-                        colors: [Color(red: 0.60, green: 0.09, blue: 0.15), Color.white.opacity(0.09)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 5)
-            .padding(.bottom, 7)
-            .background(Color.black.opacity(0.22))
+            Spacer(minLength: 2)
+            activeUsersBadge
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 64)
+        .background {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color.black)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                .allowsHitTesting(false)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 5)
+        .padding(.bottom, 7)
+        .background(Color.black)
+        .accessibilityIdentifier("externalFixedHeader")
+    }
+
+    var body: some View {
+        // The header is a sibling of the scrollable dashboard, not a scroll inset.
+        VStack(spacing: 0) {
+            externalFixedHeader
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
+                .zIndex(1)
+
+            CallProtectedDashboard()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.black.ignoresSafeArea())
         .tint(AppTheme.accent)
         .imageScale(.small)
@@ -82,13 +95,12 @@ private struct DashboardLEDBorder: View {
     @State private var visible = false
 
     var body: some View {
-        Group {
+        ZStack {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : dashboardOutlineRed,
+                              lineWidth: 0.9)
             if animated && visible {
                 DashboardNativeLEDStroke(active: active)
-            } else {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(active ? Color.red.opacity(0.82) : Color(red: 0.26, green: 0.035, blue: 0.055),
-                                  lineWidth: 1.2)
             }
         }
         .onAppear { visible = true }
@@ -134,7 +146,7 @@ private final class DashboardLEDLayerView: UIView {
         gradient.locations = [0, 0.64, 0.73, 0.81, 0.85, 0.87, 0.90, 0.95, 1]
         outline.fillColor = UIColor.clear.cgColor
         outline.strokeColor = UIColor.white.cgColor
-        outline.lineWidth = 1.2
+        outline.lineWidth = 1.0
         borderContainer.mask = outline
         borderContainer.addSublayer(gradient)
         layer.addSublayer(borderContainer)
@@ -145,18 +157,18 @@ private final class DashboardLEDLayerView: UIView {
     func configure(active: Bool) {
         guard configuredActive != active else { return }
         configuredActive = active
-        let base = active ? UIColor.red.withAlphaComponent(0.82) :
-            UIColor(red: 0.26, green: 0.035, blue: 0.055, alpha: 1)
+        let base = UIColor.clear
+        let highlight = UIColor(red: 1, green: active ? 0.48 : 0.32, blue: 0.38, alpha: 1)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.colors = [
             base.cgColor, base.cgColor,
-            UIColor(red: 0.58, green: 0.025, blue: 0.055, alpha: 1).cgColor,
-            UIColor.red.withAlphaComponent(0.88).cgColor,
-            UIColor(red: 1, green: 0.38, blue: 0.42, alpha: 1).cgColor,
+            highlight.withAlphaComponent(0.12).cgColor,
+            highlight.withAlphaComponent(0.65).cgColor,
+            highlight.cgColor,
             UIColor(red: 1, green: 0.8, blue: 0.8, alpha: 1).cgColor,
-            UIColor.red.cgColor,
-            UIColor(red: 0.55, green: 0.02, blue: 0.045, alpha: 1).cgColor,
+            highlight.cgColor,
+            highlight.withAlphaComponent(0.10).cgColor,
             base.cgColor
         ]
         CATransaction.commit()
@@ -169,8 +181,8 @@ private final class DashboardLEDLayerView: UIView {
         CATransaction.setDisableActions(true)
         borderContainer.frame = bounds
         outline.frame = borderContainer.bounds
-        outline.path = UIBezierPath(roundedRect: borderContainer.bounds.insetBy(dx: 0.6, dy: 0.6),
-                                    cornerRadius: 17.4).cgPath
+        outline.path = UIBezierPath(roundedRect: borderContainer.bounds.insetBy(dx: 0.5, dy: 0.5),
+                                    cornerRadius: 17.5).cgPath
         let side = hypot(bounds.width, bounds.height) + 2
         gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         gradient.position = CGPoint(x: borderContainer.bounds.midX, y: borderContainer.bounds.midY)
@@ -353,10 +365,6 @@ private struct RoyalDashboardView: View {
                 .minimumScaleFactor(0.74)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 2)
-            Capsule()
-                .fill(Color(red: 0.94, green: 0.11, blue: 0.20))
-                .frame(width: 20, height: 3)
-                .accessibilityHidden(true)
         }
     }
 
@@ -506,8 +514,12 @@ private struct RoyalDashboardView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 deviceInfoList
-                categoryNavigator
-                categoryPanel
+                catalogPanel
+                BotaoAtualizar3105()
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 7)
+                CommunityLinksButton()
+                    .padding(.top, 3)
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
                 if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
             }
@@ -582,21 +594,21 @@ private struct RoyalDashboardView: View {
         }
     }
 
-    private var categoryNavigator: some View {
-        middleCategoryBar
-            .padding(12)
-            .background {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(Color.black)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(
-                        LinearGradient(colors: [Color(red: 0.42, green: 0.07, blue: 0.11),
-                                                .white.opacity(0.07)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1)
-            }
+    private var catalogPanel: some View {
+        // One continuous thin outline surrounds the tabs and their files.
+        LazyVStack(alignment: .leading, spacing: 16) {
+            middleCategoryBar
+            categoryPanel
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private var middleCategoryBar: some View {
@@ -708,7 +720,6 @@ private struct RoyalDashboardView: View {
                                 }
                         }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, 4)
                         .accessibilityAddTraits(activeListedFileIDs.contains(file.id) ? .isSelected : [])
                         .disabled(activationBusy || showActivationMessage)
                     }
@@ -719,11 +730,6 @@ private struct RoyalDashboardView: View {
                 .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
                 .frame(maxWidth: .infinity).padding(.vertical, 36)
         }
-        BotaoAtualizar3105()
-            .frame(maxWidth: .infinity, alignment: .center)
-            .padding(.top, 7)
-        CommunityLinksButton()
-            .padding(.top, 3)
     }
 
     // Process catalog notifications without reloading an unchanged package list.
@@ -1757,7 +1763,7 @@ private struct CommunityLinksButton: View {
     }
 }
 
-// Keep the static file label separate from the animated overlay.
+// Keep the file label and its presentation independent of the catalog container.
 private struct DashboardFileRowContent: View, Equatable {
     let title: String
     let category: String

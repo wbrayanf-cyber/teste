@@ -554,10 +554,10 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
             .padding(.leading, 15)
             .padding(.trailing, 3)
-            .frame(height: 48)
-            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
+            .frame(height: 58)
+            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 17))
             .overlay {
-                RoundedRectangle(cornerRadius: 15)
+                RoundedRectangle(cornerRadius: 17)
                     .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
                                   Color.white.opacity(0.22), lineWidth: 1)
             }
