@@ -24,16 +24,47 @@ struct ContentView: View {
     var body: some View {
         CallProtectedDashboard()
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 8) {
-                HStack(spacing: 10) {
-                    activeUsersBadge
-                    Spacer(minLength: 4)
-                }
+            HStack(spacing: 10) {
+                Image("ExternalFileIcon")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 39, height: 39)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(Color.red.opacity(0.50), lineWidth: 1)
+                    }
+                    .accessibilityHidden(true)
+
+                Text("EXTERNAL iOS")
+                    .font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .tracking(0.4)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
+                    .accessibilityAddTraits(.isHeader)
+
+                Spacer(minLength: 2)
+                activeUsersBadge
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity)
-            .background(Color.black.opacity(0.18))
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background {
+                RoundedRectangle(cornerRadius: 18)
+                    .fill(Color(red: 0.045, green: 0.037, blue: 0.043))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(LinearGradient(
+                        colors: [Color(red: 0.60, green: 0.09, blue: 0.15), Color.white.opacity(0.09)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 5)
+            .padding(.bottom, 7)
+            .background(Color.black.opacity(0.22))
         }
         .background(Color.black.ignoresSafeArea())
         .tint(AppTheme.accent)
@@ -42,7 +73,6 @@ struct ContentView: View {
         .patchStorePresentation(patchStore)
         .repositoryStorePresentation(repositoryStore, patchStore: patchStore)
     }
-
 }
 
 // Native compositing keeps the LED off the SwiftUI view update loop.
@@ -219,37 +249,61 @@ private struct RoyalDashboardView: View {
         return names[identifier] ?? identifier
     }()
 
-    private func infoTile(_ symbol: String, tint: Color, foreground: Color? = nil,
-                          size: CGFloat = 38) -> some View {
+    private func infoTile(_ symbol: String, tint: Color, size: CGFloat = 34) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.47, weight: .semibold))
-            .foregroundStyle(foreground ?? tint)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
+            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
             .overlay {
-                RoundedRectangle(cornerRadius: 11)
-                    .strokeBorder(tint.opacity(0.16), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(tint.opacity(0.20), lineWidth: 0.8)
             }
             .accessibilityHidden(true)
     }
 
+    // The actual device and license values are unchanged; only their layout changes.
     private func infoRow(_ icon: String, label: String, value: String,
                          tint: Color, color: Color = .white) -> some View {
-        HStack(spacing: 10) {
-            infoTile(icon, tint: tint)
-            Text(label)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color(white: 0.65))
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.60)
+        HStack(spacing: 8) {
+            infoTile(icon, tint: tint, size: 32)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label.uppercased())
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .tracking(1.05)
+                    .foregroundStyle(Color(white: 0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                Text(value)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.74)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 40)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(red: 0.045, green: 0.040, blue: 0.049).opacity(0.96))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(tint.opacity(0.26), lineWidth: 1)
+        }
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(tint)
+                .frame(width: 3, height: 22)
+                .shadow(color: tint.opacity(0.28), radius: 5)
+                .padding(.leading, 1)
+                .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .combine)
     }
 
@@ -272,41 +326,55 @@ private struct RoyalDashboardView: View {
         }
     }
 
-    private var deviceInfoList: some View {
-        let supported = dispositivoSuportado
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                infoTile("iphone", tint: .red, size: 40)
-                Text("STATUS DO IPHONE")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
-                    .tracking(0.4)
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 4)
-                Circle()
-                    .fill(Color.red)
-                    .frame(width: 6, height: 6)
-                    .shadow(color: .red.opacity(0.65), radius: 5)
-                    .accessibilityHidden(true)
-            }
+    private var twoColumnGrid: [GridItem] {
+        [GridItem(.flexible(minimum: 0), spacing: 8),
+         GridItem(.flexible(minimum: 0), spacing: 8)]
+    }
 
-            infoRow("iphone", label: "Dispositivo", value: Self.phoneModelName, tint: .red)
-            infoRow("gearshape.fill", label: "Versão", value: "iOS " + AppInfo.osVersion, tint: .red)
+    private func sectionHeading(_ title: String, icon: String) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(
+                    LinearGradient(colors: [Color(red: 1, green: 0.17, blue: 0.20),
+                                            Color(red: 0.66, green: 0.025, blue: 0.11)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 10))
+                .shadow(color: .red.opacity(0.28), radius: 7)
+                .accessibilityHidden(true)
 
-            infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
-                    label: "Suporte", value: supported ? "Suportado" : "Não suportado",
-                    tint: supported ? .green : .red, color: supported ? .green : .red)
-            remainingDaysRow
-        }
-        .padding(13)
-        .background(Color.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(outline, lineWidth: 1.2)
-                .allowsHitTesting(false)
+            Text(title)
+                .font(.system(size: 14, weight: .heavy, design: .rounded))
+                .tracking(1.0)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.74)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 2)
+            Capsule()
+                .fill(Color(red: 0.94, green: 0.11, blue: 0.20))
+                .frame(width: 20, height: 3)
                 .accessibilityHidden(true)
         }
+    }
+
+    private var deviceInfoList: some View {
+        let supported = dispositivoSuportado
+        return VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("STATUS DO IPHONE", icon: "iphone")
+
+            LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
+                infoRow("apple.logo", label: "iOS", value: AppInfo.osVersion, tint: .red)
+                infoRow("iphone", label: "Dispositivo", value: Self.phoneModelName, tint: .red)
+                infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
+                        label: "Suporte", value: supported ? "Suportado" : "Não suportado",
+                        tint: supported ? .green : .red, color: supported ? .green : .red)
+                remainingDaysRow
+            }
+        }
+        .padding(.horizontal, 1)
     }
 
     @State private var catalogRefreshPending = true
@@ -426,37 +494,27 @@ private struct RoyalDashboardView: View {
     @State private var activationMessage: String? = nil
     @State private var activationCategory = "FF NORMAL"
     @State private var showActivationMessage = false
-    private let red = Color(red: 1, green: 0, blue: 0)
-    private let outline = Color(red: 0.26, green: 0.035, blue: 0.055)
     private let categories: [(String, String, String)] = [
-        ("FF NORMAL", "crown.fill", "FF Normal"),
-        ("FF MAX", "crown.fill", "FF MAX"),
-        ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
+        ("FF NORMAL", "flame.fill", "FF Normal"),
+        ("FF MAX", "flame.fill", "FF MAX"),
         ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
+        ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
         ("OUTROS", "shippingbox.fill", "Outros")
     ]
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 11) {
-                deviceInfoList.padding(.bottom, 5)
-                middleCategoryBar
+            LazyVStack(alignment: .leading, spacing: 16) {
+                deviceInfoList
+                categoryNavigator
                 categoryPanel
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
                 if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
             }
             .animation(nil, value: selectedCategory)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Color.black.opacity(0.12), in: RoundedRectangle(cornerRadius: 24))
-            .overlay {
-                RoundedRectangle(cornerRadius: 24)
-                    .strokeBorder(outline, lineWidth: 1.2)
-                    .allowsHitTesting(false)
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 12)
-            .padding(.bottom, 80)
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 32)
         }
         .preferredColorScheme(.dark)
         .task {
@@ -524,46 +582,91 @@ private struct RoyalDashboardView: View {
         }
     }
 
-    private func bottomCategoryTitle(_ key: String) -> String {
-        switch key {
-        case "FF NORMAL": return "FF NORMAL"
-        case "FF MAX": return "FF MAX"
-        case "HOLOGRAMA": return "HOLOGRAMAS"
-        case "TEXTURA": return "TEXTURAS"
-        default: return "OUTROS"
-        }
+    private var categoryNavigator: some View {
+        middleCategoryBar
+            .padding(12)
+            .background {
+                RoundedRectangle(cornerRadius: 20)
+                    .fill(Color(red: 0.044, green: 0.036, blue: 0.046).opacity(0.93))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(
+                        LinearGradient(colors: [Color(red: 0.42, green: 0.07, blue: 0.11),
+                                                .white.opacity(0.07)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1)
+            }
     }
 
     private var middleCategoryBar: some View {
-        let accent = Color(red: 0.98, green: 0.13, blue: 0.19)
-        return HStack(spacing: 0) {
-            ForEach(categories, id: \.0) { item in
-                let selected = selectedCategory == item.0
-                Button {
-                    selectedCategory = item.0
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: item.1)
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundStyle(selected ? accent : Color(white: 0.62))
-                            .frame(height: 22)
-                            .accessibilityHidden(true)
-                        Text(bottomCategoryTitle(item.0))
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(selected ? accent : Color(white: 0.68))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 49)
-                    .contentShape(Rectangle())
+        VStack(spacing: 8) {
+            LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
+                ForEach(Array(categories.dropLast()), id: \.0) { item in
+                    categoryButton(item)
                 }
-                .buttonStyle(CategoryActionButtonStyle())
-                .accessibilityLabel(item.2)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            if let last = categories.last {
+                categoryButton(last)
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 1)
+    }
+
+    private func categoryButton(_ item: (String, String, String)) -> some View {
+        let selected = selectedCategory == item.0
+        return Button {
+            selectedCategory = item.0
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.1)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(selected ? Color.white : Color(white: 0.84))
+                    .frame(width: 32, height: 32)
+                    .background(selected ? Color.white.opacity(0.18) : Color.white.opacity(0.07),
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
+
+                Text(item.2.uppercased())
+                    .font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .tracking(0.55)
+                    .foregroundStyle(selected ? Color.white : Color(white: 0.86))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.80)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if selected {
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 5, height: 5)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(LinearGradient(colors: [Color(red: 0.70, green: 0.035, blue: 0.11),
+                                                      Color(red: 0.99, green: 0.10, blue: 0.16)],
+                                             startPoint: .leading, endPoint: .trailing))
+                } else {
+                    RoundedRectangle(cornerRadius: 13)
+                        .fill(Color(red: 0.027, green: 0.025, blue: 0.032))
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(selected ? Color.white.opacity(0.19) : Color.white.opacity(0.11),
+                                  lineWidth: 1)
+            }
+            .shadow(color: selected ? Color.red.opacity(0.25) : .clear, radius: 7, y: 3)
+            .contentShape(RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(CategoryActionButtonStyle())
+        .accessibilityLabel(item.2)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("dashboardCategory.\(item.0)")
     }
 
     @ViewBuilder

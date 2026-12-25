@@ -46,6 +46,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     @Environment(\.openURL) private var openURL
 
     @State private var accessFieldFocused = false
+    @State private var showAccessKey = false
     @State private var key = ""
     @State private var loginPasteChangeCount: Int?
     @State private var authorized = false
@@ -63,8 +64,8 @@ struct LicenseGateCloudflare<Content: View>: View {
     @State private var motivoLogin = ""
     private var avisoLogin: some View {
         Text(message)
-            .font(.footnote)
-            .foregroundColor(.red)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color(red: 1, green: 0.46, blue: 0.50))
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
@@ -454,98 +455,60 @@ struct LicenseGateCloudflare<Content: View>: View {
         .preferredColorScheme(.dark)
     }
 
+    private var canSubmitAccessKey: Bool {
+        !busy && !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var loginScreen: some View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    VStack(alignment: .center, spacing: 12) {
-                        ExternalAnimatedLoginWordmark()
-                            .frame(maxWidth: 328)
-                            .frame(height: 144)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityLabel("External iOS")
-                            .padding(.bottom, 6)
+                    VStack(spacing: 24) {
+                        VStack(spacing: 9) {
+                            ExternalLoginBrandMark()
+                                .padding(.bottom, 7)
 
-                        HStack(spacing: 10) {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Color(red: 1, green: 0.20, blue: 0.28))
-                                .accessibilityHidden(true)
-                            NativeLoginKeyField(text: $key, focused: $accessFieldFocused,
-                                                busy: busy, clipboardVersion: loginPasteChangeCount,
-                                                submit: submit)
-                                .frame(maxWidth: .infinity)
-                        }
-                        .padding(.horizontal, 13)
-                        .frame(maxWidth: 280)
-                        .frame(height: 44)
-                        .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 10))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 10)
-                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.85) : Color(white: 0.23),
-                                              lineWidth: 1)
+                            Text("EXTERNAL iOS")
+                                .font(.system(size: 30, weight: .heavy, design: .rounded))
+                                .tracking(1.2)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .accessibilityAddTraits(.isHeader)
+
+                            Text("Insira sua chave para liberar o app")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Color(white: 0.83))
+                                .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
 
-                        Button(action: submit) {
-                            HStack(spacing: 9) {
-                                Spacer()
-                                if busy {
-                                    ProgressView().tint(.white)
-                                } else {
-                                    Text("Entrar")
-                                        .font(.system(size: 15, weight: .semibold))
-                                }
-                                Spacer()
-                            }
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: 280)
-                            .frame(height: 32)
-                            .background(Color(red: 0.91, green: 0.035, blue: 0.10),
-                                        in: RoundedRectangle(cornerRadius: 9))
-                            .frame(height: 44)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity)
-                        .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                        if let contact = URL(string: "https://wa.me/5521979011092") {
-                            Link(destination: contact) {
-                                HStack(spacing: 7) {
-                                    Image(systemName: "bubble.left")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .accessibilityHidden(true)
-                                    Text("Adquirir acesso")
-                                        .font(.system(size: 13, weight: .semibold))
-                                }
-                                .foregroundStyle(Color(red: 0.16, green: 0.83, blue: 0.39))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Adquirir acesso pelo WhatsApp")
-                        }
-                        if !message.isEmpty { avisoLogin }
+                        holidayAccessCard
                     }
-                    .frame(maxWidth: 340)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 14)
+                    .padding(.horizontal, 22)
+                    .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 440)
                     .frame(maxWidth: .infinity,
-                           minHeight: max(0, geometry.size.height - 62),
-                           alignment: .center)
+                           minHeight: max(0, geometry.size.height - 56),
+                           alignment: .top)
 
-                    ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 62, alignment: .center)
+                    holidayActivityBadge
+                        .padding(.bottom, 18)
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottom)
                 }
-                .frame(maxWidth: 460, minHeight: geometry.size.height)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
-        .background { ExternalMinimalLoginBackground().ignoresSafeArea() }
+        .background { ExternalHolidayLoginBackground().ignoresSafeArea() }
         .preferredColorScheme(.dark)
-        .onAppear { refreshLoginClipboardOffer() }
+        .onAppear {
+            showAccessKey = false
+            refreshLoginClipboardOffer()
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { showAccessKey = false }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             refreshLoginClipboardOffer()
         }
@@ -557,6 +520,133 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
     }
 
+    private var holidayAccessCard: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text("CHAVE DE ACESSO")
+                .font(.caption.weight(.heavy))
+                .tracking(2.3)
+                .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.45))
+
+            HStack(spacing: 11) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.76))
+                    .accessibilityHidden(true)
+
+                NativeLoginKeyField(text: $key, focused: $accessFieldFocused,
+                                    busy: busy, secure: !showAccessKey,
+                                    clipboardVersion: loginPasteChangeCount,
+                                    submit: submit)
+                    .frame(maxWidth: .infinity)
+
+                Button {
+                    showAccessKey.toggle()
+                } label: {
+                    Image(systemName: showAccessKey ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color(white: 0.79))
+                        .frame(width: 44, height: 48)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityLabel(showAccessKey ? "Ocultar chave" : "Mostrar chave")
+            }
+            .padding(.leading, 15)
+            .padding(.trailing, 3)
+            .frame(height: 58)
+            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
+                                  Color.white.opacity(0.22), lineWidth: 1)
+            }
+
+            Button(action: submit) {
+                HStack(spacing: 10) {
+                    if busy {
+                        ProgressView().tint(.white)
+                        Text("VALIDANDO")
+                            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                            .tracking(1.0)
+                    } else {
+                        Image(systemName: "lock.open.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text("LIBERAR ACESSO")
+                            .font(.system(.subheadline, design: .rounded).weight(.heavy))
+                            .tracking(1.0)
+                    }
+                }
+                .foregroundStyle(Color.white.opacity(canSubmitAccessKey || busy ? 1 : 0.64))
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .background {
+                    RoundedRectangle(cornerRadius: 17)
+                        .fill(LinearGradient(
+                            colors: [Color(red: 0.94, green: 0.10, blue: 0.18),
+                                     Color(red: 0.57, green: 0.025, blue: 0.10)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .opacity(canSubmitAccessKey || busy ? 1 : 0.66)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 17)
+                        .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSubmitAccessKey)
+            .accessibilityIdentifier("loginSubmitButton")
+
+            if !message.isEmpty {
+                avisoLogin
+                    .padding(.top, 2)
+                    .accessibilityIdentifier("loginFeedback")
+            }
+
+            if let contact = URL(string: "https://wa.me/5521979011092") {
+                Link(destination: contact) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "bubble.left")
+                            .font(.system(size: 13, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text("Adquirir acesso")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(red: 1, green: 0.76, blue: 0.77))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Adquirir acesso pelo WhatsApp")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 24)
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24)
+                        .fill(Color(red: 0.085, green: 0.027, blue: 0.045).opacity(0.79))
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.23),
+                                            Color(red: 0.69, green: 0.10, blue: 0.19).opacity(0.68)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.42), radius: 20, x: 0, y: 12)
+    }
+
+    private var holidayActivityBadge: some View {
+        ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
+            .scaleEffect(1.08)
+            .padding(4)
+    }
 
     private func refreshLoginClipboardOffer() {
         let clipboard = UIPasteboard.general
@@ -820,45 +910,25 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Subtle native lighting and particles for the login only.
-private struct ExternalMinimalLoginBackground: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-
+// Christmas wallpaper for the license screen only.
+private struct ExternalHolidayLoginBackground: View {
     var body: some View {
-        ZStack {
-            Color.black
-            if !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: phase != .active)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                            .truncatingRemainder(dividingBy: 6000)
-                        let red = Color(red: 1, green: 0.12, blue: 0.20)
-                        for i in 0..<56 {
-                            let speed = 0.34 + Double(i % 7) * 0.055
-                            let seed = Double((i * 137) % 103) / 103.0
-                            let travel = (t * speed + seed).truncatingRemainder(dividingBy: 1)
-                            let y = (size.height + 80) * CGFloat(travel) - 40
-                            let lane = CGFloat((i * 37) % 107) / 107
-                            let x = (size.width + 90) * lane - 45 + (y - size.height * 0.5) * 0.105
-                            let length: CGFloat = 11 + CGFloat((i * 11) % 29)
-                            let opacity = 0.17 + Double(i % 9) * 0.055
+        GeometryReader { geometry in
+            ZStack {
+                Color(red: 0.08, green: 0.012, blue: 0.025)
+                Image("ExternalHolidayBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
 
-                            // Faint trail and a brighter leading segment.
-                            let tail = CGPoint(x: x - length * 0.105, y: y - length)
-                            let tip = CGPoint(x: x, y: y)
-                            var drop = Path()
-                            drop.move(to: tail)
-                            drop.addLine(to: tip)
-                            context.stroke(drop, with: .linearGradient(
-                                Gradient(colors: [red.opacity(0), red.opacity(opacity * 0.3),
-                                                  red.opacity(opacity)]),
-                                startPoint: tail, endPoint: tip),
-                                style: StrokeStyle(lineWidth: i % 5 == 0 ? 1.0 : 0.65, lineCap: .round))
-                        }
-                    }
-                }
+                LinearGradient(
+                    stops: [.init(color: .black.opacity(0.16), location: 0),
+                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.44),
+                                  location: 0.40),
+                            .init(color: .black.opacity(0.28), location: 0.74),
+                            .init(color: .black.opacity(0.60), location: 1)],
+                    startPoint: .top, endPoint: .bottom)
             }
         }
         .clipped()
@@ -867,65 +937,27 @@ private struct ExternalMinimalLoginBackground: View {
     }
 }
 
-// Small crown-only effect. The underlying wordmark never moves or resizes.
-private struct ExternalAnimatedLoginWordmark: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-
+private struct ExternalLoginBrandMark: View {
     var body: some View {
-        ZStack {
-            Image("ExternalLoginWordmark")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-            if !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: phase != .active)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                        let cycle = t.truncatingRemainder(dividingBy: 3.2) / 3.2
-                        let pulse = (sin(cycle * 2 * Double.pi) + 1) / 2
-                        let crown = CGPoint(x: size.width * 0.50, y: size.height * 0.29)
-                        let radius = size.height * 0.25
-                        context.fill(Path(ellipseIn: CGRect(x: crown.x - radius, y: crown.y - radius,
-                            width: radius * 2, height: radius * 2)),
-                            with: .radialGradient(Gradient(colors: [Color.red.opacity(0.08 + pulse * 0.15), .clear]),
-                                center: crown, startRadius: 0, endRadius: radius))
-                        let tips = [
-                            CGPoint(x: size.width * 0.43, y: size.height * 0.22),
-                            CGPoint(x: size.width * 0.503, y: size.height * 0.145),
-                            CGPoint(x: size.width * 0.573, y: size.height * 0.22)
-                        ]
-                        for (index, point) in tips.enumerated() {
-                            let center = 0.22 + Double(index) * 0.20
-                            let glow = max(0, 1 - abs(cycle - center) / 0.10)
-                            if glow > 0 {
-                                let arm = CGFloat(2 + 4 * glow)
-                                let halo = arm * 1.6
-                                context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo,
-                                    width: halo * 2, height: halo * 2)),
-                                    with: .radialGradient(Gradient(colors: [Color.red.opacity(glow * 0.42), .clear]),
-                                        center: point, startRadius: 0, endRadius: halo))
-                                var star = Path()
-                                star.move(to: CGPoint(x: point.x, y: point.y - arm))
-                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y - arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x + arm, y: point.y))
-                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y + arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x, y: point.y + arm))
-                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y + arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x - arm, y: point.y))
-                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y - arm * 0.20))
-                                star.closeSubpath()
-                                context.fill(star, with: .color(.white.opacity(glow)))
-                            }
-                        }
-                    }
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+        Image("ExternalFileIcon")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: 108, height: 108)
+            .clipShape(Circle())
+            .overlay {
+                Circle().strokeBorder(
+                    LinearGradient(colors: [Color(red: 1, green: 0.67, blue: 0.66),
+                                            Color(red: 0.93, green: 0.08, blue: 0.20)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 2.5)
             }
-        }
-        .aspectRatio(3, contentMode: .fit)
+            .padding(5)
+            .overlay {
+                Circle().strokeBorder(Color.white.opacity(0.19), lineWidth: 1)
+            }
+            .shadow(color: Color.red.opacity(0.55), radius: 21)
+            .accessibilityHidden(true)
     }
 }
 
@@ -935,6 +967,7 @@ private struct NativeLoginKeyField: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
     let busy: Bool
+    let secure: Bool
     let clipboardVersion: Int?
     let submit: () -> Void
 
@@ -942,11 +975,15 @@ private struct NativeLoginKeyField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextField {
         let field = UITextField()
-        field.font = .systemFont(ofSize: 14, weight: .medium)
+        field.font = .monospacedSystemFont(ofSize: 15, weight: .semibold)
         field.textColor = .white
         field.tintColor = UIColor(red: 1, green: 0.2, blue: 0.28, alpha: 1)
-        field.attributedPlaceholder = NSAttributedString(string: "Chave de acesso",
-            attributes: [.foregroundColor: UIColor(white: 0.55, alpha: 1)])
+        field.attributedPlaceholder = NSAttributedString(string: "XXXX–XXXX–XXXX",
+            attributes: [.foregroundColor: UIColor(white: 0.69, alpha: 1)])
+        field.isSecureTextEntry = secure
+        field.clearsOnBeginEditing = false
+        field.adjustsFontSizeToFitWidth = true
+        field.minimumFontSize = 11
         field.accessibilityLabel = "Chave de acesso"
         field.autocapitalizationType = .allCharacters
         field.autocorrectionType = .no
@@ -962,7 +999,23 @@ private struct NativeLoginKeyField: UIViewRepresentable {
     func updateUIView(_ field: UITextField, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        if field.text != text { field.text = text }
+        if field.isSecureTextEntry != secure {
+            // Keep the binding and insertion point when changing visibility.
+            let selection = field.selectedTextRange.map { range in
+                (field.offset(from: field.beginningOfDocument, to: range.start),
+                 field.offset(from: field.beginningOfDocument, to: range.end))
+            }
+            field.isSecureTextEntry = secure
+            field.text = nil
+            field.text = text
+            if let selection,
+               let start = field.position(from: field.beginningOfDocument, offset: selection.0),
+               let end = field.position(from: field.beginningOfDocument, offset: selection.1) {
+                field.selectedTextRange = field.textRange(from: start, to: end)
+            }
+        } else if field.text != text {
+            field.text = text
+        }
         field.isEnabled = !busy
         if let version = clipboardVersion, text.isEmpty, !busy {
             coordinator.offerPaste(on: field, version: version)
