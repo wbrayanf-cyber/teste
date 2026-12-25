@@ -290,7 +290,7 @@ private struct RoyalDashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 14)
-                .fill(Color(red: 0.045, green: 0.040, blue: 0.049).opacity(0.96))
+                .fill(Color.black)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 14)
@@ -587,7 +587,7 @@ private struct RoyalDashboardView: View {
             .padding(12)
             .background {
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(Color(red: 0.044, green: 0.036, blue: 0.046).opacity(0.93))
+                    .fill(Color.black)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 20)
@@ -629,17 +629,11 @@ private struct RoyalDashboardView: View {
                 Text(item.2.uppercased())
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .tracking(0.55)
-                    .foregroundStyle(selected ? Color.white : Color(white: 0.86))
+                    .foregroundStyle(Color.white)
                     .lineLimit(2)
                     .minimumScaleFactor(0.80)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if selected {
-                    Circle()
-                        .fill(.white)
-                        .frame(width: 5, height: 5)
-                        .accessibilityHidden(true)
-                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 7)
@@ -652,7 +646,7 @@ private struct RoyalDashboardView: View {
                                              startPoint: .leading, endPoint: .trailing))
                 } else {
                     RoundedRectangle(cornerRadius: 13)
-                        .fill(Color(red: 0.027, green: 0.025, blue: 0.032))
+                        .fill(Color.black)
                 }
             }
             .overlay {

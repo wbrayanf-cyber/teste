@@ -463,7 +463,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    VStack(spacing: 24) {
+                    VStack(spacing: 36) {
                         VStack(spacing: 9) {
                             ExternalLoginBrandMark()
                                 .padding(.bottom, 7)
@@ -484,7 +484,7 @@ struct LicenseGateCloudflare<Content: View>: View {
 
                         holidayAccessCard
                     }
-                    .padding(.horizontal, 22)
+                    .padding(.horizontal, 6)
                     .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
                     .padding(.bottom, 24)
                     .frame(maxWidth: 440)
@@ -500,7 +500,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background { ExternalHolidayLoginBackground().ignoresSafeArea() }
+        .background { ExternalScenicLoginBackground().ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
@@ -521,7 +521,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 
     private var holidayAccessCard: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("CHAVE DE ACESSO")
                 .font(.caption.weight(.heavy))
                 .tracking(2.3)
@@ -545,7 +545,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     Image(systemName: showAccessKey ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Color(white: 0.79))
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -554,7 +554,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
             .padding(.leading, 15)
             .padding(.trailing, 3)
-            .frame(height: 58)
+            .frame(height: 48)
             .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 15))
             .overlay {
                 RoundedRectangle(cornerRadius: 15)
@@ -621,7 +621,8 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .accessibilityLabel("Adquirir acesso pelo WhatsApp")
             }
         }
-        .padding(18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 24)
@@ -910,24 +911,24 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Christmas wallpaper for the license screen only.
-private struct ExternalHolidayLoginBackground: View {
+// Scenic red-and-black wallpaper for the license screen only.
+private struct ExternalScenicLoginBackground: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
                 Color(red: 0.08, green: 0.012, blue: 0.025)
-                Image("ExternalHolidayBackground")
+                Image("ExternalScenicBackground")
                     .resizable()
                     .scaledToFill()
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
 
                 LinearGradient(
-                    stops: [.init(color: .black.opacity(0.16), location: 0),
-                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.44),
+                    stops: [.init(color: .black.opacity(0.10), location: 0),
+                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.26),
                                   location: 0.40),
-                            .init(color: .black.opacity(0.28), location: 0.74),
-                            .init(color: .black.opacity(0.60), location: 1)],
+                            .init(color: .black.opacity(0.16), location: 0.74),
+                            .init(color: .black.opacity(0.32), location: 1)],
                     startPoint: .top, endPoint: .bottom)
             }
         }
@@ -957,7 +958,46 @@ private struct ExternalLoginBrandMark: View {
                 Circle().strokeBorder(Color.white.opacity(0.19), lineWidth: 1)
             }
             .shadow(color: Color.red.opacity(0.55), radius: 21)
+            .overlay {
+                ExternalLoginLEDOrbit()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .accessibilityHidden(true)
+    }
+}
+
+// A luminous arc travels along the outer ring of the brand, without a separate dot.
+private struct ExternalLoginLEDOrbit: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    private let period: TimeInterval = 3.2
+
+    private let led = AngularGradient(
+        gradient: Gradient(stops: [
+            .init(color: .clear, location: 0.00),
+            .init(color: .clear, location: 0.66),
+            .init(color: Color.red.opacity(0.12), location: 0.70),
+            .init(color: Color(red: 0.76, green: 0.025, blue: 0.08).opacity(0.65), location: 0.80),
+            .init(color: Color(red: 1, green: 0.06, blue: 0.11), location: 0.91),
+            .init(color: Color(red: 1, green: 0.48, blue: 0.52), location: 0.97),
+            .init(color: .clear, location: 1.00)
+        ]),
+        center: .center
+    )
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                paused: reduceMotion || scenePhase != .active)) { context in
+            let fraction = reduceMotion ? 0 :
+                context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+
+            Circle()
+                .strokeBorder(led, lineWidth: 2.5)
+                .shadow(color: .red.opacity(0.88), radius: 4)
+                .shadow(color: .red.opacity(0.48), radius: 8)
+                .rotationEffect(.degrees(fraction * 360))
+        }
     }
 }
 
