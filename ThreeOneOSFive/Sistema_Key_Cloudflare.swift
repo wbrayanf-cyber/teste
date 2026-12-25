@@ -820,7 +820,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Subtle native lighting and particles for the login only.
+// Lightweight animated space backdrop, isolated to the login.
 private struct ExternalMinimalLoginBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -828,34 +828,95 @@ private struct ExternalMinimalLoginBackground: View {
     var body: some View {
         ZStack {
             Color.black
-            if !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: phase != .active)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                            .truncatingRemainder(dividingBy: 6000)
-                        let red = Color(red: 1, green: 0.12, blue: 0.20)
-                        for i in 0..<56 {
-                            let speed = 0.34 + Double(i % 7) * 0.055
-                            let seed = Double((i * 137) % 103) / 103.0
-                            let travel = (t * speed + seed).truncatingRemainder(dividingBy: 1)
-                            let y = (size.height + 80) * CGFloat(travel) - 40
-                            let lane = CGFloat((i * 37) % 107) / 107
-                            let x = (size.width + 90) * lane - 45 + (y - size.height * 0.5) * 0.105
-                            let length: CGFloat = 11 + CGFloat((i * 11) % 29)
-                            let opacity = 0.17 + Double(i % 9) * 0.055
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                    paused: reduceMotion || phase != .active)) { timeline in
+                Canvas { context, size in
+                    let t = reduceMotion ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+                    let red = Color(red: 1, green: 0.10, blue: 0.19)
+                    let w = size.width
+                    let h = size.height
+                    guard w > 0, h > 0 else { return }
 
-                            // Faint trail and a brighter leading segment.
-                            let tail = CGPoint(x: x - length * 0.105, y: y - length)
-                            let tip = CGPoint(x: x, y: y)
-                            var drop = Path()
-                            drop.move(to: tail)
-                            drop.addLine(to: tip)
-                            context.stroke(drop, with: .linearGradient(
-                                Gradient(colors: [red.opacity(0), red.opacity(opacity * 0.3),
-                                                  red.opacity(opacity)]),
-                                startPoint: tail, endPoint: tip),
-                                style: StrokeStyle(lineWidth: i % 5 == 0 ? 1.0 : 0.65, lineCap: .round))
+                    // Soft red nebulae at the edges, leaving the form unobstructed.
+                    for i in 0..<3 {
+                        let angle = t * 0.19 + Double(i) * 2.1
+                        let x = w * (i % 2 == 0 ? 0.04 : 0.97) + CGFloat(sin(angle)) * w * 0.10
+                        let y = h * (0.11 + CGFloat(i) * 0.38) + CGFloat(cos(angle)) * h * 0.07
+                        let radius = w * (i == 1 ? 0.86 : 0.72)
+                        let center = CGPoint(x: x, y: y)
+                        let strength = 0.19 + 0.035 * (sin(angle + 1.1) + 1)
+                        context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
+                                                             width: radius * 2, height: radius * 2)),
+                                     with: .radialGradient(
+                                         Gradient(colors: [red.opacity(strength), red.opacity(0.045), .clear]),
+                                         center: center, startRadius: 0, endRadius: radius))
+                    }
+
+                    // A distant eclipsed planet, drawn without blur filters or bitmap textures.
+                    let planet = CGPoint(x: w * 0.82, y: h * 0.18)
+                    let radius = min(w * 0.23, 102)
+                    let disk = Path(ellipseIn: CGRect(x: planet.x - radius, y: planet.y - radius,
+                                                      width: radius * 2, height: radius * 2))
+                    let haloRadius = radius * 1.15
+                    context.fill(Path(ellipseIn: CGRect(x: planet.x - haloRadius, y: planet.y - haloRadius,
+                                                         width: haloRadius * 2, height: haloRadius * 2)),
+                                 with: .radialGradient(
+                                     Gradient(colors: [.clear, red.opacity(0.19), .clear]),
+                                     center: planet, startRadius: radius * 0.72, endRadius: haloRadius))
+                    context.fill(disk, with: .color(Color(white: 0.012)))
+                    context.stroke(disk, with: .linearGradient(
+                        Gradient(colors: [red.opacity(0.95), red.opacity(0.25), .clear, .clear]),
+                        startPoint: CGPoint(x: planet.x - radius, y: planet.y - radius),
+                        endPoint: CGPoint(x: planet.x + radius, y: planet.y + radius)),
+                        lineWidth: 1.4)
+
+                    // Deterministic parallax stars; no random allocation on each frame.
+                    for i in 0..<58 {
+                        let xSeed = CGFloat((i * i * 19 + i * 37 + 11) % 107) / 107
+                        let ySeed = CGFloat((i * i * 43 + i * 137 + 17) % 103) / 103
+                        let speed = Double(1 + i % 3) * 0.006
+                        let travel = reduceMotion ? Double(ySeed) :
+                            (Double(ySeed) + t * speed).truncatingRemainder(dividingBy: 1)
+                        let x = w * xSeed
+                        let y = h * CGFloat(travel)
+                        // Keep stars outside the opaque planet's silhouette.
+                        let dx = x - planet.x
+                        let dy = y - planet.y
+                        if dx * dx + dy * dy > radius * radius {
+                            let twinkle = reduceMotion ? 0.48 :
+                                (sin(t * (0.7 + Double(i % 5) * 0.2) + Double(i) * 2.7) + 1) * 0.5
+                            let r: CGFloat = i % 11 == 0 ? 1.35 : (i % 3 == 0 ? 0.85 : 0.48)
+                            let tint = i % 5 == 0 ? red : Color.white
+                            let brightness = 0.12 + twinkle * (i % 11 == 0 ? 0.75 : 0.46)
+                            context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                         with: .color(tint.opacity(brightness)))
+                            if i % 11 == 0 && twinkle > 0.72 {
+                                var spark = Path()
+                                spark.move(to: CGPoint(x: x - 3.2, y: y))
+                                spark.addLine(to: CGPoint(x: x + 3.2, y: y))
+                                spark.move(to: CGPoint(x: x, y: y - 3.2))
+                                spark.addLine(to: CGPoint(x: x, y: y + 3.2))
+                                context.stroke(spark, with: .color(tint.opacity(twinkle * 0.6)), lineWidth: 0.55)
+                            }
+                        }
+                    }
+
+                    // Occasional shooting star, fading in and out without abrupt flashes.
+                    if !reduceMotion {
+                        let cycle = t.truncatingRemainder(dividingBy: 8)
+                        if cycle < 1.35 {
+                            let u = cycle / 1.35
+                            let head = CGPoint(x: w * (0.05 + CGFloat(u) * 0.93),
+                                               y: h * (0.13 + CGFloat(u) * 0.22))
+                            let tail = CGPoint(x: head.x - 62, y: head.y - 29)
+                            var trail = Path()
+                            trail.move(to: tail)
+                            trail.addLine(to: head)
+                            let opacity = sin(u * Double.pi) * 0.84
+                            context.stroke(trail, with: .linearGradient(
+                                Gradient(colors: [.clear, red.opacity(opacity * 0.45), .white.opacity(opacity)]),
+                                startPoint: tail, endPoint: head),
+                                style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
                         }
                     }
                 }
@@ -867,65 +928,190 @@ private struct ExternalMinimalLoginBackground: View {
     }
 }
 
-// Small crown-only effect. The underlying wordmark never moves or resizes.
+// Live typographic mark. One small timeline drives the crown and the metallic sweep.
 private struct ExternalAnimatedLoginWordmark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
 
-    var body: some View {
-        ZStack {
-            Image("ExternalLoginWordmark")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
+    private var metal: LinearGradient {
+        LinearGradient(colors: [Color.white, Color(white: 0.78), Color(white: 0.99),
+                                Color(white: 0.50)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private var crimson: LinearGradient {
+        LinearGradient(colors: [Color(red: 1, green: 0.44, blue: 0.48),
+                                Color(red: 1, green: 0.12, blue: 0.20),
+                                Color(red: 0.66, green: 0.015, blue: 0.075)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private func lettering(_ fontSize: CGFloat, solid: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("EXTERNAL")
+                .font(.custom("SpaceGrotesk-Regular", size: fontSize))
+                .tracking(1.65)
+                .foregroundStyle(solid ? AnyShapeStyle(Color.white) : AnyShapeStyle(metal))
+            Text("iOS")
+                .font(.custom("SpaceGrotesk-Regular", size: fontSize))
+                .tracking(0.5)
+                .foregroundStyle(solid ? AnyShapeStyle(Color.white) : AnyShapeStyle(crimson))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+    }
+
+    // A compact vector crown: four ornamental tips, ruby facet and metallic highlights.
+    private func royalCrown(sweep: Double) -> some View {
+        Canvas { context, _ in
+            let pale = Color(red: 1, green: 0.71, blue: 0.73)
+            let scarlet = Color(red: 1, green: 0.14, blue: 0.24)
+            let darkRuby = Color(red: 0.36, green: 0.015, blue: 0.06)
+            var body = Path()
+            body.move(to: CGPoint(x: 5, y: 11))
+            body.addQuadCurve(to: CGPoint(x: 20, y: 26), control: CGPoint(x: 13, y: 29))
+            body.addQuadCurve(to: CGPoint(x: 23, y: 6), control: CGPoint(x: 26, y: 23))
+            body.addQuadCurve(to: CGPoint(x: 34, y: 22), control: CGPoint(x: 29, y: 17))
+            body.addQuadCurve(to: CGPoint(x: 45, y: 6), control: CGPoint(x: 39, y: 17))
+            body.addQuadCurve(to: CGPoint(x: 48, y: 26), control: CGPoint(x: 42, y: 23))
+            body.addQuadCurve(to: CGPoint(x: 63, y: 11), control: CGPoint(x: 55, y: 29))
+            body.addLine(to: CGPoint(x: 55, y: 34))
+            body.addQuadCurve(to: CGPoint(x: 13, y: 34), control: CGPoint(x: 34, y: 29))
+            body.closeSubpath()
+            context.fill(body, with: .linearGradient(
+                Gradient(colors: [pale, scarlet, darkRuby, scarlet]),
+                startPoint: CGPoint(x: 12, y: 3), endPoint: CGPoint(x: 54, y: 36)))
+            context.stroke(body, with: .color(pale.opacity(0.9)),
+                           style: StrokeStyle(lineWidth: 0.9, lineJoin: .round))
+
+            var trim = Path()
+            trim.move(to: CGPoint(x: 13, y: 35))
+            trim.addQuadCurve(to: CGPoint(x: 55, y: 35), control: CGPoint(x: 34, y: 30))
+            trim.addLine(to: CGPoint(x: 54, y: 40))
+            trim.addQuadCurve(to: CGPoint(x: 14, y: 40), control: CGPoint(x: 34, y: 35))
+            trim.closeSubpath()
+            context.fill(trim, with: .linearGradient(
+                Gradient(colors: [pale, scarlet, darkRuby]),
+                startPoint: CGPoint(x: 34, y: 32), endPoint: CGPoint(x: 34, y: 41)))
+            context.stroke(trim, with: .color(pale.opacity(0.75)), lineWidth: 0.7)
+
+            // Central faceted ruby.
+            var gem = Path()
+            gem.move(to: CGPoint(x: 34, y: 14))
+            gem.addLine(to: CGPoint(x: 40, y: 23))
+            gem.addLine(to: CGPoint(x: 34, y: 31))
+            gem.addLine(to: CGPoint(x: 28, y: 23))
+            gem.closeSubpath()
+            context.fill(gem, with: .linearGradient(
+                Gradient(colors: [Color.white, pale, scarlet, darkRuby]),
+                startPoint: CGPoint(x: 29, y: 15), endPoint: CGPoint(x: 39, y: 30)))
+            context.stroke(gem, with: .color(pale), lineWidth: 0.7)
+            var facet = Path()
+            facet.move(to: CGPoint(x: 34, y: 14))
+            facet.addLine(to: CGPoint(x: 34, y: 31))
+            facet.move(to: CGPoint(x: 28, y: 23))
+            facet.addLine(to: CGPoint(x: 40, y: 23))
+            context.stroke(facet, with: .color(Color.white.opacity(0.55)), lineWidth: 0.55)
+
+            let tips: [CGPoint] = [CGPoint(x: 5, y: 11), CGPoint(x: 23, y: 6),
+                                    CGPoint(x: 45, y: 6), CGPoint(x: 63, y: 11)]
+            for point in tips {
+                let bead = Path(ellipseIn: CGRect(x: point.x - 2.25, y: point.y - 2.25,
+                                                  width: 4.5, height: 4.5))
+                context.fill(bead, with: .linearGradient(
+                    Gradient(colors: [Color.white, pale, scarlet, darkRuby]),
+                    startPoint: CGPoint(x: point.x - 2, y: point.y - 2),
+                    endPoint: CGPoint(x: point.x + 2, y: point.y + 2)))
+                context.stroke(bead, with: .color(pale), lineWidth: 0.45)
+            }
             if !reduceMotion {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                        paused: phase != .active)) { timeline in
-                    Canvas { context, size in
-                        let t = timeline.date.timeIntervalSinceReferenceDate
-                        let cycle = t.truncatingRemainder(dividingBy: 3.2) / 3.2
-                        let pulse = (sin(cycle * 2 * Double.pi) + 1) / 2
-                        let crown = CGPoint(x: size.width * 0.50, y: size.height * 0.29)
-                        let radius = size.height * 0.25
-                        context.fill(Path(ellipseIn: CGRect(x: crown.x - radius, y: crown.y - radius,
-                            width: radius * 2, height: radius * 2)),
-                            with: .radialGradient(Gradient(colors: [Color.red.opacity(0.08 + pulse * 0.15), .clear]),
-                                center: crown, startRadius: 0, endRadius: radius))
-                        let tips = [
-                            CGPoint(x: size.width * 0.43, y: size.height * 0.22),
-                            CGPoint(x: size.width * 0.503, y: size.height * 0.145),
-                            CGPoint(x: size.width * 0.573, y: size.height * 0.22)
-                        ]
-                        for (index, point) in tips.enumerated() {
-                            let center = 0.22 + Double(index) * 0.20
-                            let glow = max(0, 1 - abs(cycle - center) / 0.10)
-                            if glow > 0 {
-                                let arm = CGFloat(2 + 4 * glow)
-                                let halo = arm * 1.6
-                                context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo,
-                                    width: halo * 2, height: halo * 2)),
-                                    with: .radialGradient(Gradient(colors: [Color.red.opacity(glow * 0.42), .clear]),
-                                        center: point, startRadius: 0, endRadius: halo))
-                                var star = Path()
-                                star.move(to: CGPoint(x: point.x, y: point.y - arm))
-                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y - arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x + arm, y: point.y))
-                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y + arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x, y: point.y + arm))
-                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y + arm * 0.20))
-                                star.addLine(to: CGPoint(x: point.x - arm, y: point.y))
-                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y - arm * 0.20))
-                                star.closeSubpath()
-                                context.fill(star, with: .color(.white.opacity(glow)))
-                            }
-                        }
-                    }
+                let intensity = max(0, 1 - abs(sweep - 0.45) / 0.12)
+                if intensity > 0 {
+                    let x = CGFloat(15 + sweep * 42)
+                    let y: CGFloat = 33
+                    let arm = CGFloat(2 + 3 * intensity)
+                    var glint = Path()
+                    glint.move(to: CGPoint(x: x - arm, y: y))
+                    glint.addLine(to: CGPoint(x: x + arm, y: y))
+                    glint.move(to: CGPoint(x: x, y: y - arm))
+                    glint.addLine(to: CGPoint(x: x, y: y + arm))
+                    context.stroke(glint, with: .color(Color.white.opacity(intensity)),
+                                   style: StrokeStyle(lineWidth: 0.8, lineCap: .round))
                 }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
             }
         }
-        .aspectRatio(3, contentMode: .fit)
+        .frame(width: 68, height: 42)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                    paused: reduceMotion || phase != .active)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let hover = reduceMotion ? 0 : sin(t * 1.8)
+                let sweep = reduceMotion ? 0 : t.truncatingRemainder(dividingBy: 4.0) / 4.0
+                let width = geometry.size.width
+                let fontSize = min(35, width * 0.108)
+
+                VStack(spacing: 7) {
+                    ZStack {
+                        Canvas { context, _ in
+                            let center = CGPoint(x: 44, y: 21)
+                            func orbitPoint(_ angle: Double) -> CGPoint {
+                                let x = cos(angle) * 42
+                                let y = sin(angle) * 11
+                                let tilt = -0.24
+                                return CGPoint(x: center.x + CGFloat(x * cos(tilt) - y * sin(tilt)),
+                                               y: center.y + CGFloat(x * sin(tilt) + y * cos(tilt)))
+                            }
+                            var ring = Path()
+                            ring.move(to: orbitPoint(0))
+                            for i in 1...48 {
+                                ring.addLine(to: orbitPoint(Double(i) * 2 * Double.pi / 48))
+                            }
+                            context.stroke(ring, with: .color(Color.red.opacity(0.35)), lineWidth: 0.8)
+                            let point = orbitPoint(sweep * 2 * Double.pi)
+                            context.fill(Path(ellipseIn: CGRect(x: point.x - 1.6, y: point.y - 1.6,
+                                                                 width: 3.2, height: 3.2)),
+                                         with: .color(Color.white.opacity(0.88)))
+                        }
+                        .frame(width: 88, height: 42)
+                        royalCrown(sweep: sweep)
+                            .rotationEffect(.degrees(hover * 4))
+                            .offset(y: CGFloat(hover) * 2.5)
+                    }
+                    .frame(height: 44)
+                    .accessibilityHidden(true)
+
+                    lettering(fontSize)
+                        .overlay {
+                            if !reduceMotion {
+                                GeometryReader { area in
+                                    let x = (-0.55 + sweep * 2.1) * Double(area.size.width)
+                                    LinearGradient(colors: [.clear, Color.white.opacity(0.06),
+                                                            Color.white.opacity(0.88),
+                                                            Color.white.opacity(0.06), .clear],
+                                                   startPoint: .leading, endPoint: .trailing)
+                                        .frame(width: area.size.width * 0.25)
+                                        .rotationEffect(.degrees(-17))
+                                        .position(x: CGFloat(x), y: area.size.height * 0.5)
+                                }
+                                .mask { lettering(fontSize, solid: true) }
+                                .allowsHitTesting(false)
+                            }
+                        }
+                    // A short light trace anchors the brand without adding a card or border.
+                    Capsule()
+                        .fill(LinearGradient(colors: [.clear, Color.red.opacity(0.85), .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: min(144, width * 0.45), height: 1.5)
+                        .opacity(reduceMotion ? 0.70 : 0.55 + (hover + 1) * 0.19)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
     }
 }
 

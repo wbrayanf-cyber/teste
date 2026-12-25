@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A14800000000000000000003 /* SpaceGrotesk-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A14800000000000000000001 /* SpaceGrotesk-Regular.ttf */; };
+		A14800000000000000000004 /* SpaceGrotesk-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = A14800000000000000000002 /* SpaceGrotesk-OFL.txt */; };
         F31050000000000000000101 /* worse_query.m in Sources */ = {isa = PBXBuildFile; fileRef = F31050000000000000000102; };
         F31050000000000000000104 /* WorseQueryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31050000000000000000105; };
 		3105F803 /* BundledPatches in Resources */ = {isa = PBXBuildFile; fileRef = 3105F804; };
@@ -81,6 +83,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A14800000000000000000001 /* SpaceGrotesk-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "SpaceGrotesk-Regular.ttf"; sourceTree = "<group>"; };
+		A14800000000000000000002 /* SpaceGrotesk-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SpaceGrotesk-OFL.txt"; sourceTree = "<group>"; };
         F31050000000000000000102 /* worse_query.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = worse_query.m; sourceTree = "<group>"; };
         F31050000000000000000103 /* worse_query.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = worse_query.h; sourceTree = "<group>"; };
         F31050000000000000000105 /* WorseQueryAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorseQueryAccess.swift; sourceTree = "<group>"; };
@@ -209,6 +213,8 @@
 				3105F804 /* BundledPatches */,
                 F31050000000000000000106 /* WorseQuery.entitlements */,
 				3105A031 /* Assets.xcassets */,
+				A14800000000000000000001 /* SpaceGrotesk-Regular.ttf */,
+				A14800000000000000000002 /* SpaceGrotesk-OFL.txt */,
 			);
 			path = ThreeOneOSFive;
 			sourceTree = "<group>";
@@ -386,6 +392,8 @@
 				3105A211,
 				3105A228,
 				3105F803 /* BundledPatches in Resources */,
+				A14800000000000000000003 /* SpaceGrotesk-Regular.ttf in Resources */,
+				A14800000000000000000004 /* SpaceGrotesk-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

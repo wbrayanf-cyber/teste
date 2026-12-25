@@ -580,24 +580,24 @@ private struct RoyalDashboardView: View {
                 Button {
                     selectedCategory = item.0
                 } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 4) {
                         Image(systemName: item.1)
-                            .font(.system(size: 25, weight: .semibold))
+                            .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(selected ? accent : Color(white: 0.62))
-                            .frame(height: 29)
+                            .frame(height: 26)
                             .accessibilityHidden(true)
                         Text(bottomCategoryTitle(item.0))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(selected ? accent : Color(white: 0.68))
                             .lineLimit(1)
                             .minimumScaleFactor(0.72)
                         Capsule()
                             .fill(selected ? accent : Color.clear)
-                            .frame(width: 40, height: 2.5)
+                            .frame(width: 35, height: 2)
                             .padding(.top, 1)
                             .accessibilityHidden(true)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 68)
+                    .frame(maxWidth: .infinity, minHeight: 60)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(CategoryActionButtonStyle())
