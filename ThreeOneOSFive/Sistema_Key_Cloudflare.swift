@@ -482,7 +482,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         }
                         .frame(maxWidth: .infinity)
 
-                        holidayAccessCard
+                        holidayAccessCard(layoutWidth: min(geometry.size.width, 440))
                     }
                     .padding(.horizontal, 6)
                     .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
@@ -520,8 +520,16 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
     }
 
-    private var holidayAccessCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func holidayAccessCard(layoutWidth: CGFloat) -> some View {
+        // Match the reference field's proportions at each iPhone screen width.
+        // Reference: approximately 638 × 103 pixels on a 710 px-wide screen.
+        let fieldWidth = layoutWidth * (638.0 / 710.0)
+        let fieldHeight = max(44, layoutWidth * (103.0 / 710.0))
+        let fieldCornerRadius = layoutWidth * (28.0 / 710.0)
+        let submitHeight = max(44, layoutWidth * (98.0 / 710.0))
+        let submitTopSpacing = max(0, layoutWidth * (28.0 / 710.0) - 8)
+        let horizontalPadding = max(0, (layoutWidth - 12 - fieldWidth) / 2)
+        return VStack(alignment: .leading, spacing: 8) {
             Text("CHAVE DE ACESSO")
                 .font(.caption.weight(.heavy))
                 .tracking(2.3)
@@ -554,10 +562,10 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
             .padding(.leading, 15)
             .padding(.trailing, 3)
-            .frame(height: 58)
-            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 17))
+            .frame(height: fieldHeight)
+            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: fieldCornerRadius))
             .overlay {
-                RoundedRectangle(cornerRadius: 17)
+                RoundedRectangle(cornerRadius: fieldCornerRadius)
                     .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
                                   Color.white.opacity(0.22), lineWidth: 1)
             }
@@ -579,9 +587,9 @@ struct LicenseGateCloudflare<Content: View>: View {
                     }
                 }
                 .foregroundStyle(Color.white.opacity(canSubmitAccessKey || busy ? 1 : 0.64))
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .frame(maxWidth: .infinity, minHeight: submitHeight)
                 .background {
-                    RoundedRectangle(cornerRadius: 17)
+                    Capsule()
                         .fill(LinearGradient(
                             colors: [Color(red: 0.94, green: 0.10, blue: 0.18),
                                      Color(red: 0.57, green: 0.025, blue: 0.10)],
@@ -589,14 +597,15 @@ struct LicenseGateCloudflare<Content: View>: View {
                         .opacity(canSubmitAccessKey || busy ? 1 : 0.66)
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 17)
+                    Capsule()
                         .strokeBorder(.white.opacity(0.13), lineWidth: 1)
                 }
-                .contentShape(Rectangle())
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .disabled(!canSubmitAccessKey)
             .accessibilityIdentifier("loginSubmitButton")
+            .padding(.top, submitTopSpacing)
 
             if !message.isEmpty {
                 avisoLogin
@@ -621,7 +630,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .accessibilityLabel("Adquirir acesso pelo WhatsApp")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, horizontalPadding)
         .padding(.vertical, 13)
         .frame(maxWidth: .infinity)
         .background {

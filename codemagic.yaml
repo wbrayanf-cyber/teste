@@ -16,7 +16,7 @@ workflows:
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            clean build
       - name: Package unsigned IPA
         script: |
           set -e

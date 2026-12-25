@@ -5,10 +5,9 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-private let dashboardOutlineRed = Color(red: 0.29, green: 0.045, blue: 0.085)
+private let dashboardOutlineRed = Color(red: 0.35, green: 0.07, blue: 0.12)
 
 struct ContentView: View {
-    @Environment(\.licenseActiveUsers) private var licenseActiveUsers
     @EnvironmentObject private var patchStore: PatchProjectStore
     @EnvironmentObject private var repositoryStore: PackageRepositoryStore
     @State private var showSettings = false
@@ -19,11 +18,27 @@ struct ContentView: View {
 #endif
     }
 
+    var body: some View {
+        CallProtectedDashboard()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black.ignoresSafeArea())
+            .tint(AppTheme.accent)
+            .imageScale(.small)
+            .sheet(isPresented: $showSettings) { SettingsView() }
+            .patchStorePresentation(patchStore)
+            .repositoryStorePresentation(repositoryStore, patchStore: patchStore)
+    }
+}
+
+// This brand card is the first regular scroll item, not a pinned overlay.
+private struct ExternalDashboardHeader: View {
+    @Environment(\.licenseActiveUsers) private var licenseActiveUsers
+
     private var activeUsersBadge: some View {
         ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
     }
 
-    private var externalFixedHeader: some View {
+    var body: some View {
         HStack(spacing: 10) {
             Image("ExternalFileIcon")
                 .resizable()
@@ -59,32 +74,8 @@ struct ContentView: View {
                 .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
                 .allowsHitTesting(false)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 5)
-        .padding(.bottom, 7)
         .background(Color.black)
-        .accessibilityIdentifier("externalFixedHeader")
-    }
-
-    var body: some View {
-        // The header is a sibling of the scrollable dashboard, not a scroll inset.
-        VStack(spacing: 0) {
-            externalFixedHeader
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .zIndex(1)
-
-            CallProtectedDashboard()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black.ignoresSafeArea())
-        .tint(AppTheme.accent)
-        .imageScale(.small)
-        .sheet(isPresented: $showSettings) { SettingsView() }
-        .patchStorePresentation(patchStore)
-        .repositoryStorePresentation(repositoryStore, patchStore: patchStore)
+        .accessibilityIdentifier("externalDashboardHeader")
     }
 }
 
@@ -511,13 +502,11 @@ private struct RoyalDashboardView: View {
     ]
 
     var body: some View {
-        ScrollView {
+        ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 16) {
+                ExternalDashboardHeader()
                 deviceInfoList
                 catalogPanel
-                BotaoAtualizar3105()
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 7)
                 CommunityLinksButton()
                     .padding(.top, 3)
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -525,9 +514,10 @@ private struct RoyalDashboardView: View {
             }
             .animation(nil, value: selectedCategory)
             .padding(.horizontal, 16)
-            .padding(.top, 10)
+            .padding(.top, 5)
             .padding(.bottom, 32)
         }
+        .accessibilityIdentifier("externalDashboardScroll")
         .preferredColorScheme(.dark)
         .task {
             prepareBundledImports()
@@ -595,10 +585,14 @@ private struct RoyalDashboardView: View {
     }
 
     private var catalogPanel: some View {
-        // One continuous thin outline surrounds the tabs and their files.
-        LazyVStack(alignment: .leading, spacing: 16) {
+        // Enclose the tabs, file list and refresh button.
+        // The community button is outside this boundary.
+        VStack(alignment: .leading, spacing: 16) {
             middleCategoryBar
             categoryPanel
+            BotaoAtualizar3105()
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 7)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1683,6 +1677,12 @@ private struct CallProtectedDashboard: View {
                     }
                     .multilineTextAlignment(.center)
                     .padding(28)
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    ExternalDashboardHeader()
+                        .padding(.horizontal, 16)
+                        .padding(.top, 5)
+                        .padding(.bottom, 7)
                 }
                 .preferredColorScheme(.dark)
             } else {
