@@ -45,8 +45,9 @@ struct LicenseGateCloudflare<Content: View>: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
-    @FocusState private var accessFieldFocused: Bool
+    @State private var accessFieldFocused = false
     @State private var key = ""
+    @State private var loginPasteChangeCount: Int?
     @State private var authorized = false
     @State private var syncSessionTag: String?
     @State private var licenseGeneration = UUID()
@@ -456,93 +457,110 @@ struct LicenseGateCloudflare<Content: View>: View {
     private var loginScreen: some View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    ExternalRedWordmark()
-                        .padding(.bottom, 10)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 24)
 
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
+                        ExternalAnimatedLoginWordmark()
+                            .frame(maxWidth: 328)
+                            .frame(height: 144)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("External iOS")
+                            .padding(.bottom, 6)
+
+                        HStack(spacing: 10) {
                             Image(systemName: "key.fill")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.red)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color(red: 1, green: 0.20, blue: 0.28))
                                 .accessibilityHidden(true)
-                            TextField("Digite sua chave", text: $key)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled(true)
-                                .focused($accessFieldFocused)
-                                .accessibilityLabel("Código de acesso")
-                                .foregroundStyle(.white)
-                                .disabled(busy)
-                                .onSubmit { submit() }
+                            NativeLoginKeyField(text: $key, focused: $accessFieldFocused,
+                                                busy: busy, clipboardVersion: loginPasteChangeCount,
+                                                submit: submit)
+                                .frame(maxWidth: .infinity)
                         }
-                        .padding(.horizontal, 15)
-                        .frame(height: 46)
-                        .background(Color(red: 0.065, green: 0.025, blue: 0.03), in: RoundedRectangle(cornerRadius: 13))
+                        .padding(.horizontal, 13)
+                        .frame(maxWidth: 280)
+                        .frame(height: 44)
+                        .background(Color(white: 0.035), in: RoundedRectangle(cornerRadius: 10))
                         .overlay {
-                            RoundedRectangle(cornerRadius: 13)
-                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.82) : Color.red.opacity(0.27), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(accessFieldFocused ? Color.red.opacity(0.85) : Color(white: 0.23),
+                                              lineWidth: 1)
                         }
+                        .frame(maxWidth: .infinity)
 
                         Button(action: submit) {
-                            HStack {
+                            HStack(spacing: 9) {
                                 Spacer()
                                 if busy {
                                     ProgressView().tint(.white)
                                 } else {
                                     Text("Entrar")
-                                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                                        .font(.system(size: 15, weight: .semibold))
                                 }
                                 Spacer()
                             }
                             .foregroundStyle(.white)
-                            .frame(height: 46)
-                            .background(
-                                LinearGradient(colors: [Color(red: 0.96, green: 0.035, blue: 0.085),
-                                                        Color(red: 0.67, green: 0.012, blue: 0.045)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 13)
-                            )
-                            .shadow(color: Color.red.opacity(0.33), radius: 12, y: 4)
+                            .frame(width: 180, height: 32)
+                            .background(Color(red: 0.91, green: 0.035, blue: 0.10),
+                                        in: RoundedRectangle(cornerRadius: 9))
+                            .frame(height: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
                         .disabled(busy || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                         if let contact = URL(string: "https://wa.me/5521979011092") {
                             Link(destination: contact) {
                                 HStack(spacing: 7) {
-                                    Image(systemName: "bubble.left.fill")
-                                        .font(.system(size: 12, weight: .semibold))
+                                    Image(systemName: "bubble.left")
+                                        .font(.system(size: 13, weight: .semibold))
                                         .accessibilityHidden(true)
                                     Text("Adquirir acesso")
-                                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                                        .font(.system(size: 13, weight: .semibold))
                                 }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 18)
-                                .frame(height: 34)
-                                .background(Color(red: 0.15, green: 0.02, blue: 0.035), in: Capsule())
-                                .overlay { Capsule().strokeBorder(Color.red.opacity(0.42), lineWidth: 1) }
-                                .frame(minHeight: 44)
+                                .foregroundStyle(Color(red: 1, green: 0.31, blue: 0.36))
+                                .frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
                             }
-                            .frame(maxWidth: .infinity)
                             .buttonStyle(.plain)
                             .accessibilityLabel("Adquirir acesso pelo WhatsApp")
                         }
                         if !message.isEmpty { avisoLogin }
-                    }
-                    .frame(maxWidth: 290)
+                        ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 4)
 
-                    ExternalActiveUsersBadge(count: activeUsersText, identifier: "loginActiveUsersCounter")
+                    }
+                    .frame(maxWidth: 340, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 22)
                 }
-                .padding(24)
-                .frame(maxWidth: 440, minHeight: geometry.size.height)
+                .frame(maxWidth: 460, minHeight: geometry.size.height)
                 .frame(maxWidth: .infinity)
             }
         }
-        .background { ExternalRedLoginBackdrop().ignoresSafeArea() }
+        .background { ExternalMinimalLoginBackground().ignoresSafeArea() }
         .preferredColorScheme(.dark)
+        .onAppear { refreshLoginClipboardOffer() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginClipboardOffer()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            refreshLoginClipboardOffer()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.removedNotification)) { _ in
+            refreshLoginClipboardOffer()
+        }
     }
 
+
+    private func refreshLoginClipboardOffer() {
+        let clipboard = UIPasteboard.general
+        // Inspect only metadata; UIKit performs the paste after the user's action.
+        loginPasteChangeCount = clipboard.hasStrings ? clipboard.changeCount : nil
+    }
 
     @MainActor
     private func queueSyncValidation() {
@@ -800,121 +818,204 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Non-seasonal brand mark for the black-and-red login.
-private struct ExternalRedLoginBackdrop: View {
+// Subtle native lighting and particles for the login only.
+private struct ExternalMinimalLoginBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
     var body: some View {
         ZStack {
             Color.black
-            RadialGradient(
-                colors: [Color(red: 0.23, green: 0.012, blue: 0.035), .black],
-                center: UnitPoint(x: 0.5, y: 0.35),
-                startRadius: 12, endRadius: 290
-            )
-            Canvas { context, size in
-                for i in 0..<62 {
-                    let x = CGFloat((i * 137 + 31) % 997) / 997 * size.width
-                    let y = CGFloat((i * 173 + 97) % 991) / 991 * size.height
-                    let radius: CGFloat = i % 9 == 0 ? 1.7 : 0.7
-                    let dot = Path(ellipseIn: CGRect(x: x, y: y, width: radius * 2, height: radius * 2))
-                    context.fill(dot, with: .color(Color.red.opacity(i % 9 == 0 ? 0.52 : 0.20)))
-                }
-                for i in 0..<3 {
-                    let w = size.width * (1.25 + CGFloat(i) * 0.18)
-                    let h = w * 0.42
-                    var orbit = context
-                    orbit.translateBy(x: size.width * 0.5, y: size.height * 0.34)
-                    orbit.rotate(by: .degrees(-24))
-                    orbit.stroke(Path(ellipseIn: CGRect(x: -w/2, y: -h/2, width: w, height: h)),
-                                 with: .color(Color.red.opacity(0.065)), lineWidth: 0.8)
-                }
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
-}
+            if !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                        paused: phase != .active)) { timeline in
+                    Canvas { context, size in
+                        let t = timeline.date.timeIntervalSinceReferenceDate
+                            .truncatingRemainder(dividingBy: 6000)
+                        let red = Color(red: 1, green: 0.12, blue: 0.20)
+                        for i in 0..<56 {
+                            let speed = 0.34 + Double(i % 7) * 0.055
+                            let seed = Double((i * 137) % 103) / 103.0
+                            let travel = (t * speed + seed).truncatingRemainder(dividingBy: 1)
+                            let y = (size.height + 80) * CGFloat(travel) - 40
+                            let lane = CGFloat((i * 37) % 107) / 107
+                            let x = (size.width + 90) * lane - 45 + (y - size.height * 0.5) * 0.105
+                            let length: CGFloat = 11 + CGFloat((i * 11) % 29)
+                            let opacity = 0.17 + Double(i % 9) * 0.055
 
-private struct ExternalRedWordmark: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var orbitRotation = 0.0
-
-    var body: some View {
-        VStack(spacing: 11) {
-            ZStack {
-                Circle()
-                    .strokeBorder(Color.red.opacity(0.12), lineWidth: 1)
-                    .frame(width: 216, height: 216)
-                Circle()
-                    .strokeBorder(Color.red.opacity(0.24), style: StrokeStyle(lineWidth: 1, dash: [2, 7]))
-                    .frame(width: 200, height: 200)
-                Circle()
-                    .trim(from: 0.02, to: 0.40)
-                    .stroke(LinearGradient(colors: [.clear, .red, Color(red: 1, green: 0.50, blue: 0.54)],
-                                           startPoint: .bottomLeading, endPoint: .topTrailing),
-                            style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .frame(width: 188, height: 188)
-                    .rotationEffect(.degrees(orbitRotation))
-                    .shadow(color: .red.opacity(0.8), radius: 7)
-                Circle()
-                    .trim(from: 0.53, to: 0.77)
-                    .stroke(Color.red.opacity(0.53), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(width: 188, height: 188)
-                    .rotationEffect(.degrees(orbitRotation))
-                Image("ExternalRedLoginLogo")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 146, height: 146)
-                    .clipShape(Circle())
-                    .overlay {
-                        Circle().strokeBorder(Color.red.opacity(0.85), lineWidth: 1)
+                            // Faint trail and a brighter leading segment.
+                            let tail = CGPoint(x: x - length * 0.105, y: y - length)
+                            let tip = CGPoint(x: x, y: y)
+                            var drop = Path()
+                            drop.move(to: tail)
+                            drop.addLine(to: tip)
+                            context.stroke(drop, with: .linearGradient(
+                                Gradient(colors: [red.opacity(0), red.opacity(opacity * 0.3),
+                                                  red.opacity(opacity)]),
+                                startPoint: tail, endPoint: tip),
+                                style: StrokeStyle(lineWidth: i % 5 == 0 ? 1.0 : 0.65, lineCap: .round))
+                        }
                     }
-                    .shadow(color: .red.opacity(0.40), radius: 14)
-            }
-            .frame(width: 220, height: 220)
-            .accessibilityHidden(true)
-
-            Text("EXTERNAL")
-                .font(.system(size: 36, weight: .black, design: .rounded))
-                .italic()
-                .tracking(3)
-                .foregroundStyle(LinearGradient(colors: [.white, Color(white: 0.70), .white],
-                                                startPoint: .top, endPoint: .bottom))
-                .shadow(color: .red.opacity(0.55), radius: 12)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            HStack(spacing: 5) {
-                Capsule().fill(Color.red.opacity(0.30)).frame(width: 28, height: 1)
-                Circle().fill(Color.red).frame(width: 4, height: 4)
-                Capsule().fill(Color.red.opacity(0.30)).frame(width: 28, height: 1)
-            }
-            .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel("External")
-        .onAppear {
-            guard !reduceMotion else { return }
-            orbitRotation = 0
-            withAnimation(.linear(duration: 18).repeatForever(autoreverses: false)) {
-                orbitRotation = 360
+                }
             }
         }
-        .onDisappear { orbitRotation = 0 }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
-// Static dashboard wallpaper; no continuous background animation.
-struct ExternalDashboardBackground: View {
+// Small crown-only effect. The underlying wordmark never moves or resizes.
+private struct ExternalAnimatedLoginWordmark: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+
     var body: some View {
-        GeometryReader { geometry in
-            Image("ExternalDashboardWallpaper")
+        ZStack {
+            Image("ExternalLoginWordmark")
                 .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
+                .interpolation(.high)
+                .scaledToFit()
+            if !reduceMotion {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0,
+                                        paused: phase != .active)) { timeline in
+                    Canvas { context, size in
+                        let t = timeline.date.timeIntervalSinceReferenceDate
+                        let cycle = t.truncatingRemainder(dividingBy: 3.2) / 3.2
+                        let pulse = (sin(cycle * 2 * Double.pi) + 1) / 2
+                        let crown = CGPoint(x: size.width * 0.50, y: size.height * 0.29)
+                        let radius = size.height * 0.25
+                        context.fill(Path(ellipseIn: CGRect(x: crown.x - radius, y: crown.y - radius,
+                            width: radius * 2, height: radius * 2)),
+                            with: .radialGradient(Gradient(colors: [Color.red.opacity(0.08 + pulse * 0.15), .clear]),
+                                center: crown, startRadius: 0, endRadius: radius))
+                        let tips = [
+                            CGPoint(x: size.width * 0.43, y: size.height * 0.22),
+                            CGPoint(x: size.width * 0.503, y: size.height * 0.145),
+                            CGPoint(x: size.width * 0.573, y: size.height * 0.22)
+                        ]
+                        for (index, point) in tips.enumerated() {
+                            let center = 0.22 + Double(index) * 0.20
+                            let glow = max(0, 1 - abs(cycle - center) / 0.10)
+                            if glow > 0 {
+                                let arm = CGFloat(2 + 4 * glow)
+                                let halo = arm * 1.6
+                                context.fill(Path(ellipseIn: CGRect(x: point.x - halo, y: point.y - halo,
+                                    width: halo * 2, height: halo * 2)),
+                                    with: .radialGradient(Gradient(colors: [Color.red.opacity(glow * 0.42), .clear]),
+                                        center: point, startRadius: 0, endRadius: halo))
+                                var star = Path()
+                                star.move(to: CGPoint(x: point.x, y: point.y - arm))
+                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y - arm * 0.20))
+                                star.addLine(to: CGPoint(x: point.x + arm, y: point.y))
+                                star.addLine(to: CGPoint(x: point.x + arm * 0.20, y: point.y + arm * 0.20))
+                                star.addLine(to: CGPoint(x: point.x, y: point.y + arm))
+                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y + arm * 0.20))
+                                star.addLine(to: CGPoint(x: point.x - arm, y: point.y))
+                                star.addLine(to: CGPoint(x: point.x - arm * 0.20, y: point.y - arm * 0.20))
+                                star.closeSubpath()
+                                context.fill(star, with: .color(.white.opacity(glow)))
+                            }
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
-        .background(Color.black)
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
+        .aspectRatio(3, contentMode: .fit)
+    }
+}
+
+// Real UIKit text field and system edit menu (iOS 16+).
+@MainActor
+private struct NativeLoginKeyField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    let busy: Bool
+    let clipboardVersion: Int?
+    let submit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.font = .systemFont(ofSize: 14, weight: .medium)
+        field.textColor = .white
+        field.tintColor = UIColor(red: 1, green: 0.2, blue: 0.28, alpha: 1)
+        field.attributedPlaceholder = NSAttributedString(string: "Chave de acesso",
+            attributes: [.foregroundColor: UIColor(white: 0.55, alpha: 1)])
+        field.accessibilityLabel = "Chave de acesso"
+        field.autocapitalizationType = .allCharacters
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.returnKeyType = .go
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        if field.text != text { field.text = text }
+        field.isEnabled = !busy
+        if let version = clipboardVersion, text.isEmpty, !busy {
+            coordinator.offerPaste(on: field, version: version)
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: NativeLoginKeyField
+        private var offeredVersion: Int?
+        private var fallbackInteraction: UIEditMenuInteraction?
+
+        init(_ parent: NativeLoginKeyField) { self.parent = parent }
+
+        @objc func changed(_ field: UITextField) {
+            parent.text = field.text ?? ""
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) { parent.focused = true }
+        func textFieldDidEndEditing(_ textField: UITextField) { parent.focused = false }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            textField.resignFirstResponder()
+            parent.submit()
+            return false
+        }
+
+        func offerPaste(on field: UITextField, version: Int) {
+            guard offeredVersion != version else { return }
+            offeredVersion = version
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak field] in
+                guard let self, let field else { return }
+                guard self.parent.clipboardVersion == version, !self.parent.busy,
+                      field.window != nil, (field.text ?? "").isEmpty,
+                      UIPasteboard.general.hasStrings else { return }
+                guard field.isFirstResponder || field.becomeFirstResponder() else { return }
+                // Wait for the keyboard and the field's final position.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak field] in
+                    guard let self, let field, field.isFirstResponder, field.window != nil,
+                          (field.text ?? "").isEmpty, UIPasteboard.general.hasStrings,
+                          self.parent.clipboardVersion == version, !self.parent.busy else { return }
+                    let interaction: UIEditMenuInteraction
+                    if let native = field.interactions.compactMap({ $0 as? UIEditMenuInteraction }).first {
+                        interaction = native
+                    } else if let fallback = self.fallbackInteraction {
+                        interaction = fallback
+                    } else {
+                        let native = UIEditMenuInteraction(delegate: nil)
+                        field.addInteraction(native)
+                        self.fallbackInteraction = native
+                        interaction = native
+                    }
+                    interaction.presentEditMenu(with: UIEditMenuConfiguration(
+                        identifier: nil, sourcePoint: CGPoint(x: field.bounds.midX, y: field.bounds.midY)))
+                }
+            }
+        }
     }
 }
