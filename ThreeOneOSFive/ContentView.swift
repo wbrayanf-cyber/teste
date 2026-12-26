@@ -394,8 +394,8 @@ private struct RoyalDashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var dashboardScenePhase
     private var shouldAnimateFileLEDs: Bool {
-        !reduceMotion && dashboardScenePhase == .active &&
-        !showActivationMessage && !listedFiles.isEmpty
+        // Keep LED layers mounted when the native alert closes.
+        !reduceMotion && dashboardScenePhase == .active && !listedFiles.isEmpty
     }
     @State private var listedFilesByCategory: [String: [ListedFile]] = [:]
     private var listedFiles: [ListedFile] { listedFilesByCategory[selectedCategory] ?? [] }
@@ -573,7 +573,9 @@ private struct RoyalDashboardView: View {
 
         }
         .alert(activationAlertTitle, isPresented: $showActivationMessage) {
-            Button("OK", role: .cancel) { }
+            Button("OK", role: .cancel) {
+                showActivationMessage = false
+            }
         } message: {
             Text(activationAlertText)
         }
@@ -701,6 +703,31 @@ private struct RoyalDashboardView: View {
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
+            if ["FF NORMAL", "FF MAX", "HOLOGRAMA"].contains(selectedCategory) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.red)
+                        .padding(.top, 1)
+                        .accessibilityHidden(true)
+                    Text("Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color(white: 0.80))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityIdentifier("categoryInstructions")
+            }
             if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
                 ProgressView("Carregando arquivos…")
                     .tint(.red)
@@ -1798,8 +1825,8 @@ private struct DashboardFileRowContent: View, Equatable {
         HStack(spacing: 13) {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
-                .padding(texture ? 0 : 2)
                 .frame(width: texture ? 78 : 47, height: texture ? 78 : 47)
+                .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
                 .overlay {
                     RoundedRectangle(cornerRadius: texture ? 13 : 12)
                         .strokeBorder(Color(red: 0.26, green: 0.035, blue: 0.055), lineWidth: 1)
@@ -1901,10 +1928,9 @@ private struct CatalogSkinIcon: View, Equatable {
                         Image("ExternalFileIcon")
                             .resizable()
                             .interpolation(.high)
-                            .scaledToFit()
-                            .frame(width: 62, height: 62)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .scaledToFill()
                             .frame(width: 78, height: 78)
+                            .clipShape(RoundedRectangle(cornerRadius: 13))
                     }
                 }
                 .frame(width: 78, height: 78, alignment: .top)
@@ -1933,9 +1959,9 @@ private struct CatalogSkinIcon: View, Equatable {
                 Image("ExternalFileIcon")
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: 35, height: 35)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .scaledToFill()
+                    .frame(width: 47, height: 47)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
         .accessibilityHidden(true)
