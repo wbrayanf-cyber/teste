@@ -507,34 +507,38 @@ private struct RoyalDashboardView: View {
         ("FF NORMAL", "flame.fill", "FF Normal"),
         ("FF MAX", "flame.fill", "FF MAX"),
         ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
-        ("HOLOGRAMA", "wand.and.stars", "Hologramas"),
-        ("OUTROS", "shippingbox.fill", "Outros")
+        ("HOLOGRAMA", "wand.and.stars", "Hologramas")
     ]
 
     var body: some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                deviceInfoList
-                catalogPanel
-                CommunityLinksButton()
-                    .padding(.top, 3)
-                if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
-                if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
+        GeometryReader { geometry in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    deviceInfoList
+                    catalogPanel
+                    CommunityLinksButton()
+                        .padding(.top, 3)
+                    if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                    if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
+                }
+                .animation(nil, value: selectedCategory)
+                .padding(.horizontal, 16)
+                // At rest, leave room for the system status bar and the badge.
+                .padding(.top, geometry.safeAreaInsets.top + 43)
+                .padding(.bottom, 32)
             }
-            .animation(nil, value: selectedCategory)
-            .padding(.horizontal, 16)
-            .padding(.top, 5)
-            .padding(.bottom, 32)
+            .accessibilityIdentifier("externalDashboardScroll")
+            // The list extends to the top screen edge during scrolling.
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .overlay(alignment: .top) {
+            // Float only the badge; no opaque full-width header.
             DashboardActiveUsersHeader()
                 .padding(.horizontal, 16)
                 .padding(.top, 5)
-                .padding(.bottom, 7)
-                .background(Color.black)
+                .allowsHitTesting(false)
         }
         .background(Color.black.ignoresSafeArea())
-        .accessibilityIdentifier("externalDashboardScroll")
         .preferredColorScheme(.dark)
         .task {
             prepareBundledImports()
@@ -623,14 +627,9 @@ private struct RoyalDashboardView: View {
     }
 
     private var middleCategoryBar: some View {
-        VStack(spacing: 8) {
-            LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
-                ForEach(Array(categories.dropLast()), id: \.0) { item in
-                    categoryButton(item)
-                }
-            }
-            if let last = categories.last {
-                categoryButton(last)
+        LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
+            ForEach(categories, id: \.0) { item in
+                categoryButton(item)
             }
         }
     }
@@ -1899,7 +1898,13 @@ private struct CatalogSkinIcon: View, Equatable {
                     if loadedKey == photoKey, let thumbnail {
                         Image(uiImage: thumbnail).resizable().scaledToFill()
                     } else {
-                        Image("ExternalFileIcon").resizable().scaledToFit()
+                        Image("ExternalFileIcon")
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                            .frame(width: 62, height: 62)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .frame(width: 78, height: 78)
                     }
                 }
                 .frame(width: 78, height: 78, alignment: .top)
@@ -1925,7 +1930,12 @@ private struct CatalogSkinIcon: View, Equatable {
                     loadedKey = nil
                 }
             } else {
-                Image("ExternalFileIcon").resizable().interpolation(.high).scaledToFit()
+                Image("ExternalFileIcon")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 35, height: 35)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
         }
         .accessibilityHidden(true)
