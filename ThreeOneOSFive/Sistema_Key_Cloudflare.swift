@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 
 extension Notification.Name {
     static let sync3105CatalogChanged = Notification.Name("3105.catalog.changed")
@@ -463,21 +464,23 @@ struct LicenseGateCloudflare<Content: View>: View {
         GeometryReader { geometry in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    VStack(spacing: 36) {
+                    VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
                         VStack(spacing: 9) {
-                            ExternalLoginBrandMark()
-                                .padding(.bottom, 7)
+                            Color.clear
+                                .frame(height: 118)
+                                .accessibilityHidden(true)
+                                .padding(.bottom, min(38, min(geometry.size.width, 440) * 0.09))
 
                             Text("EXTERNAL iOS")
-                                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                                .tracking(1.2)
+                                .font(.system(size: 31, weight: .black, design: .rounded))
+                                .tracking(1.5)
                                 .foregroundStyle(.white)
                                 .multilineTextAlignment(.center)
                                 .accessibilityAddTraits(.isHeader)
 
                             Text("Insira sua chave para liberar o app")
                                 .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Color(white: 0.83))
+                                .foregroundStyle(Color(white: 0.75))
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
@@ -500,10 +503,11 @@ struct LicenseGateCloudflare<Content: View>: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background { ExternalScenicLoginBackground().ignoresSafeArea() }
+        .background { ExternalScenicBackgroundView().ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
+            accessFieldFocused = false
             refreshLoginClipboardOffer()
         }
         .onChange(of: scenePhase) { phase in
@@ -529,6 +533,11 @@ struct LicenseGateCloudflare<Content: View>: View {
         let submitHeight = max(44, layoutWidth * (98.0 / 710.0))
         let submitTopSpacing = max(0, layoutWidth * (28.0 / 710.0) - 8)
         let horizontalPadding = max(0, (layoutWidth - 12 - fieldWidth) / 2)
+        let outerCardWidth = layoutWidth * (702.0 / 710.0)
+        let outerCardExpansion = max(0, (outerCardWidth - (layoutWidth - 12)) / 2)
+        let cardCornerRadius = layoutWidth * (42.0 / 710.0)
+        let cardTopInset = layoutWidth * (32.0 / 710.0)
+        let cardBottomInset = layoutWidth * (2.0 / 710.0)
         return VStack(alignment: .leading, spacing: 8) {
             Text("CHAVE DE ACESSO")
                 .font(.caption.weight(.heavy))
@@ -538,7 +547,8 @@ struct LicenseGateCloudflare<Content: View>: View {
             HStack(spacing: 11) {
                 Image(systemName: "key.fill")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.76))
+                    .rotationEffect(.degrees(-90))
+                    .foregroundStyle(Color(white: 0.64))
                     .accessibilityHidden(true)
 
                 NativeLoginKeyField(text: $key, focused: $accessFieldFocused,
@@ -552,7 +562,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 } label: {
                     Image(systemName: showAccessKey ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Color(white: 0.79))
+                        .foregroundStyle(Color(white: 0.69))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -563,11 +573,12 @@ struct LicenseGateCloudflare<Content: View>: View {
             .padding(.leading, 15)
             .padding(.trailing, 3)
             .frame(height: fieldHeight)
-            .background(Color.white.opacity(0.065), in: RoundedRectangle(cornerRadius: fieldCornerRadius))
+            .background(Color.white.opacity(0.075),
+                        in: RoundedRectangle(cornerRadius: fieldCornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: fieldCornerRadius)
                     .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
-                                  Color.white.opacity(0.22), lineWidth: 1)
+                                  Color.white.opacity(0.20), lineWidth: 1)
             }
 
             Button(action: submit) {
@@ -591,10 +602,13 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .background {
                     Capsule()
                         .fill(LinearGradient(
-                            colors: [Color(red: 0.94, green: 0.10, blue: 0.18),
-                                     Color(red: 0.57, green: 0.025, blue: 0.10)],
+                            colors: canSubmitAccessKey || busy
+                                ? [Color(red: 0.94, green: 0.10, blue: 0.18),
+                                   Color(red: 0.57, green: 0.025, blue: 0.10)]
+                                : [Color(red: 0.60, green: 0.13, blue: 0.16),
+                                   Color(red: 0.48, green: 0.07, blue: 0.105)],
                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .opacity(canSubmitAccessKey || busy ? 1 : 0.66)
+                        .opacity(canSubmitAccessKey || busy ? 1 : 0.78)
                 }
                 .overlay {
                     Capsule()
@@ -628,28 +642,30 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Adquirir acesso pelo WhatsApp")
+                .padding(.top, message.isEmpty ? -6 : 0)
             }
         }
         .padding(.horizontal, horizontalPadding)
-        .padding(.vertical, 13)
+        .padding(.top, cardTopInset)
+        .padding(.bottom, cardBottomInset)
         .frame(maxWidth: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24)
-                        .fill(Color(red: 0.085, green: 0.027, blue: 0.045).opacity(0.79))
-                }
+            RoundedRectangle(cornerRadius: cardCornerRadius)
+                .fill(Color(red: 0.14, green: 0.105, blue: 0.112).opacity(0.78))
+                .padding(.horizontal, -outerCardExpansion)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 24)
+            RoundedRectangle(cornerRadius: cardCornerRadius)
                 .strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.23),
-                                            Color(red: 0.69, green: 0.10, blue: 0.19).opacity(0.68)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    LinearGradient(stops: [
+                        .init(color: Color.white.opacity(0.05), location: 0),
+                        .init(color: Color.white.opacity(0.10), location: 0.60),
+                        .init(color: Color.white.opacity(0.10), location: 1)
+                    ], startPoint: .top, endPoint: .bottom),
                     lineWidth: 1)
+                .padding(.horizontal, -outerCardExpansion)
         }
-        .shadow(color: .black.opacity(0.42), radius: 20, x: 0, y: 12)
+        .shadow(color: .black.opacity(0.24), radius: 16, x: 0, y: 8)
     }
 
     private var holidayActivityBadge: some View {
@@ -920,8 +936,16 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Scenic red-and-black wallpaper for the license screen only.
-private struct ExternalScenicLoginBackground: View {
+// Shared scenic wallpaper. The dashboard adds a small contrast layer.
+struct ExternalScenicBackgroundView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    private let extraDim: Double
+
+    init(extraDim: Double = 0) {
+        self.extraDim = extraDim
+    }
+
     var body: some View {
         GeometryReader { geometry in
             ZStack {
@@ -932,13 +956,21 @@ private struct ExternalScenicLoginBackground: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
 
+                ExternalLoginVideoBackground(playing: scenePhase == .active && !reduceMotion)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+
                 LinearGradient(
-                    stops: [.init(color: .black.opacity(0.10), location: 0),
-                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.26),
+                    stops: [.init(color: .black.opacity(0.04), location: 0),
+                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.10),
                                   location: 0.40),
-                            .init(color: .black.opacity(0.16), location: 0.74),
-                            .init(color: .black.opacity(0.32), location: 1)],
+                            .init(color: .black.opacity(0.06), location: 0.74),
+                            .init(color: .black.opacity(0.12), location: 1)],
                     startPoint: .top, endPoint: .bottom)
+
+                if extraDim > 0 {
+                    Color.black.opacity(extraDim)
+                }
             }
         }
         .clipped()
@@ -947,66 +979,87 @@ private struct ExternalScenicLoginBackground: View {
     }
 }
 
-private struct ExternalLoginBrandMark: View {
-    var body: some View {
-        Image("ExternalFileIcon")
-            .resizable()
-            .interpolation(.high)
-            .scaledToFit()
-            .frame(width: 108, height: 108)
-            .clipShape(Circle())
-            .overlay {
-                Circle().strokeBorder(
-                    LinearGradient(colors: [Color(red: 1, green: 0.67, blue: 0.66),
-                                            Color(red: 0.93, green: 0.08, blue: 0.20)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 2.5)
-            }
-            .padding(5)
-            .overlay {
-                Circle().strokeBorder(Color.white.opacity(0.19), lineWidth: 1)
-            }
-            .shadow(color: Color.red.opacity(0.55), radius: 21)
-            .overlay {
-                ExternalLoginLEDOrbit()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .accessibilityHidden(true)
+// Play a bundled, silent MP4 continuously behind the interface. The static image
+// stays underneath, so slow loading, reduced motion, or a missing resource
+// fallback never blocks access to the form.
+private struct ExternalLoginVideoBackground: UIViewRepresentable {
+    let playing: Bool
+
+    func makeUIView(context: Context) -> ExternalLoginVideoSurface {
+        let view = ExternalLoginVideoSurface()
+        view.prepare()
+        view.setPlaying(playing)
+        return view
+    }
+
+    func updateUIView(_ uiView: ExternalLoginVideoSurface, context: Context) {
+        uiView.setPlaying(playing)
+    }
+
+    static func dismantleUIView(_ uiView: ExternalLoginVideoSurface, coordinator: ()) {
+        uiView.stop()
     }
 }
 
-// A luminous arc travels along the outer ring of the brand, without a separate dot.
-private struct ExternalLoginLEDOrbit: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    private let period: TimeInterval = 3.2
+private final class ExternalLoginVideoSurface: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private var queue: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var readyObservation: NSKeyValueObservation?
+    private var wantsPlayback = false
 
-    private let led = AngularGradient(
-        gradient: Gradient(stops: [
-            .init(color: .clear, location: 0.00),
-            .init(color: .clear, location: 0.66),
-            .init(color: Color.red.opacity(0.12), location: 0.70),
-            .init(color: Color(red: 0.76, green: 0.025, blue: 0.08).opacity(0.65), location: 0.80),
-            .init(color: Color(red: 1, green: 0.06, blue: 0.11), location: 0.91),
-            .init(color: Color(red: 1, green: 0.48, blue: 0.52), location: 0.97),
-            .init(color: .clear, location: 1.00)
-        ]),
-        center: .center
-    )
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0,
-                                paused: reduceMotion || scenePhase != .active)) { context in
-            let fraction = reduceMotion ? 0 :
-                context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
-
-            Circle()
-                .strokeBorder(led, lineWidth: 2.5)
-                .shadow(color: .red.opacity(0.88), radius: 4)
-                .shadow(color: .red.opacity(0.48), radius: 8)
-                .rotationEffect(.degrees(fraction * 360))
+    func prepare() {
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        alpha = 0
+        guard let url = Bundle.main.url(forResource: "ExternalSpaceBackground", withExtension: "mp4") else {
+            return
         }
+
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.volume = 0
+        player.allowsExternalPlayback = false
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        let item = AVPlayerItem(url: url)
+        looper = AVPlayerLooper(player: player, templateItem: item)
+        queue = player
+        videoLayer.videoGravity = .resizeAspectFill
+        videoLayer.player = player
+        readyObservation = videoLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
+            [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshVisibility()
+            }
+        }
+    }
+
+    func setPlaying(_ playing: Bool) {
+        wantsPlayback = playing
+        if playing {
+            queue?.play()
+        } else {
+            queue?.pause()
+        }
+        refreshVisibility()
+    }
+
+    private func refreshVisibility() {
+        alpha = wantsPlayback && videoLayer.isReadyForDisplay ? 1 : 0
+    }
+
+    func stop() {
+        wantsPlayback = false
+        queue?.pause()
+        readyObservation?.invalidate()
+        readyObservation = nil
+        looper?.disableLooping()
+        looper = nil
+        queue?.removeAllItems()
+        videoLayer.player = nil
+        queue = nil
+        alpha = 0
     }
 }
 
@@ -1027,8 +1080,13 @@ private struct NativeLoginKeyField: UIViewRepresentable {
         field.font = .monospacedSystemFont(ofSize: 15, weight: .semibold)
         field.textColor = .white
         field.tintColor = UIColor(red: 1, green: 0.2, blue: 0.28, alpha: 1)
-        field.attributedPlaceholder = NSAttributedString(string: "XXXX–XXXX–XXXX",
-            attributes: [.foregroundColor: UIColor(white: 0.69, alpha: 1)])
+        field.attributedPlaceholder = NSAttributedString(
+            string: "Insira sua chave",
+            attributes: [
+                .foregroundColor: UIColor(white: 0.62, alpha: 1),
+                .font: UIFont.systemFont(ofSize: 15, weight: .medium)
+            ]
+        )
         field.isSecureTextEntry = secure
         field.clearsOnBeginEditing = false
         field.adjustsFontSizeToFitWidth = true
@@ -1066,7 +1124,9 @@ private struct NativeLoginKeyField: UIViewRepresentable {
             field.text = text
         }
         field.isEnabled = !busy
-        if let version = clipboardVersion, text.isEmpty, !busy {
+        // Never focus the field because the clipboard contains text.
+        // The paste offer is available only during user-initiated editing.
+        if field.isFirstResponder, let version = clipboardVersion, text.isEmpty, !busy {
             coordinator.offerPaste(on: field, version: version)
         }
     }
@@ -1082,7 +1142,12 @@ private struct NativeLoginKeyField: UIViewRepresentable {
             parent.text = field.text ?? ""
         }
 
-        func textFieldDidBeginEditing(_ textField: UITextField) { parent.focused = true }
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            parent.focused = true
+            if let version = parent.clipboardVersion, (textField.text ?? "").isEmpty, !parent.busy {
+                offerPaste(on: textField, version: version)
+            }
+        }
         func textFieldDidEndEditing(_ textField: UITextField) { parent.focused = false }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -1092,15 +1157,15 @@ private struct NativeLoginKeyField: UIViewRepresentable {
         }
 
         func offerPaste(on field: UITextField, version: Int) {
-            guard offeredVersion != version else { return }
+            guard field.isFirstResponder, offeredVersion != version else { return }
             offeredVersion = version
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak field] in
                 guard let self, let field else { return }
                 guard self.parent.clipboardVersion == version, !self.parent.busy,
                       field.window != nil, (field.text ?? "").isEmpty,
                       UIPasteboard.general.hasStrings else { return }
-                guard field.isFirstResponder || field.becomeFirstResponder() else { return }
-                // Wait for the keyboard and the field's final position.
+                guard field.isFirstResponder else { return }
+                // Wait for the user-opened keyboard and the field's final position.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self, weak field] in
                     guard let self, let field, field.isFirstResponder, field.window != nil,
                           (field.text ?? "").isEmpty, UIPasteboard.general.hasStrings,

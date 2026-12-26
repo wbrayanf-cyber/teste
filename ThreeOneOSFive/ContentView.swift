@@ -30,52 +30,13 @@ struct ContentView: View {
     }
 }
 
-// This brand card is the first regular scroll item, not a pinned overlay.
-private struct ExternalDashboardHeader: View {
+// Only the live active-user count remains at the beginning of the dashboard.
+private struct DashboardActiveUsersHeader: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
 
-    private var activeUsersBadge: some View {
-        ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
-    }
-
     var body: some View {
-        HStack(spacing: 10) {
-            Image("ExternalFileIcon")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: 39, height: 39)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(Color.red.opacity(0.50), lineWidth: 1)
-                }
-                .accessibilityHidden(true)
-
-            Text("EXTERNAL iOS")
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
-                .tracking(0.4)
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .accessibilityAddTraits(.isHeader)
-
-            Spacer(minLength: 2)
-            activeUsersBadge
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background {
-            RoundedRectangle(cornerRadius: 18)
-                .fill(Color.black)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
-                .allowsHitTesting(false)
-        }
-        .background(Color.black)
-        .accessibilityIdentifier("externalDashboardHeader")
+        ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -149,17 +110,17 @@ private final class DashboardLEDLayerView: UIView {
         guard configuredActive != active else { return }
         configuredActive = active
         let base = UIColor.clear
-        let highlight = UIColor(red: 1, green: active ? 0.48 : 0.32, blue: 0.38, alpha: 1)
+        let highlight = UIColor(red: 1, green: active ? 0.065 : 0.025, blue: 0.035, alpha: 1)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.colors = [
             base.cgColor, base.cgColor,
-            highlight.withAlphaComponent(0.12).cgColor,
-            highlight.withAlphaComponent(0.65).cgColor,
+            highlight.withAlphaComponent(0.25).cgColor,
+            highlight.withAlphaComponent(0.85).cgColor,
             highlight.cgColor,
-            UIColor(red: 1, green: 0.8, blue: 0.8, alpha: 1).cgColor,
+            UIColor(red: 1, green: 0.12, blue: 0.08, alpha: 1).cgColor,
             highlight.cgColor,
-            highlight.withAlphaComponent(0.10).cgColor,
+            highlight.withAlphaComponent(0.20).cgColor,
             base.cgColor
         ]
         CATransaction.commit()
@@ -546,7 +507,7 @@ private struct RoyalDashboardView: View {
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                ExternalDashboardHeader()
+                DashboardActiveUsersHeader()
                 deviceInfoList
                 catalogPanel
                 CommunityLinksButton()
@@ -558,6 +519,10 @@ private struct RoyalDashboardView: View {
             .padding(.horizontal, 16)
             .padding(.top, 5)
             .padding(.bottom, 32)
+        }
+        .background {
+            ExternalScenicBackgroundView(extraDim: 0.12)
+                .ignoresSafeArea()
         }
         .accessibilityIdentifier("externalDashboardScroll")
         .preferredColorScheme(.dark)
@@ -638,7 +603,7 @@ private struct RoyalDashboardView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
@@ -1721,7 +1686,7 @@ private struct CallProtectedDashboard: View {
                     .padding(28)
                 }
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    ExternalDashboardHeader()
+                    DashboardActiveUsersHeader()
                         .padding(.horizontal, 16)
                         .padding(.top, 5)
                         .padding(.bottom, 7)
@@ -1857,7 +1822,7 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: texture ? 120 : 81)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 18))
+        .background(Color.black.opacity(0.60), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
