@@ -41,15 +41,35 @@ fi
 if [ "$1" = "--sdk" ] && [ "$3" = "swiftc" ]; then
     output=
     constants=
+    module=
+    source=
     previous=
     for argument in "$@"; do
         if [ "$previous" = "-o" ]; then output=$argument; fi
         if [ "$previous" = "-emit-const-values-path" ]; then constants=$argument; fi
+        if [ "$previous" = "-module-name" ]; then module=$argument; fi
+        if [ "$previous" = "-c" ]; then source=$argument; fi
         previous=$argument
     done
-    test -n "$output" && test -n "$constants"
+    test -n "$output"
+    test -f "$source"
+    case "$module" in
+        WQFiles)
+            test "$source" = WQShortcuts.swift
+            test -n "$constants"
+            printf '[]\n' > "$constants"
+            ;;
+        WQExternalOnline)
+            test "$source" = WQExternalOnline.swift
+            # The independent online module has no AppIntents metadata.
+            test -z "$constants"
+            ;;
+        *) echo "unexpected simulated Swift module: $module" >&2; exit 2 ;;
+    esac
+    if [ -n "${FAKE_SWIFT_LOG:-}" ]; then
+        printf '%s %s\n' "$module" "$source" >> "$FAKE_SWIFT_LOG"
+    fi
     printf 'fixture object\n' > "$output"
-    if [ -n "$constants" ]; then printf '[]\n' > "$constants"; fi
     exit 0
 fi
 if [ "$1" = "appintentsmetadataprocessor" ]; then
@@ -213,7 +233,7 @@ class StagedBuildTests(unittest.TestCase):
             root = Path(directory)
             project = root / "project"
             project.mkdir()
-            for name in ("build.sh", "Info.plist", "entitlements.plist", "WQShortcuts.swift"):
+            for name in ("build.sh", "Info.plist", "entitlements.plist", "WQShortcuts.swift", "WQExternalOnline.swift"):
                 shutil.copy2(ROOT / name, project / name)
             (project / "icons").mkdir()
             for name in ("AppIcon1024.png", "AppIcon1024-dark.png", "AppIcon1024-tinted.png"):
@@ -231,7 +251,7 @@ class StagedBuildTests(unittest.TestCase):
     def _project_copy(self, root: Path, runner: str | None, executable: bool = True) -> Path:
         project = root / "project"
         project.mkdir()
-        for name in ("build.sh", "Info.plist", "entitlements.plist", "WQShortcuts.swift"):
+        for name in ("build.sh", "Info.plist", "entitlements.plist", "WQShortcuts.swift", "WQExternalOnline.swift"):
             shutil.copy2(ROOT / name, project / name)
         (project / "icons").mkdir()
         for name in ("AppIcon1024.png", "AppIcon1024-dark.png", "AppIcon1024-tinted.png"):
@@ -307,6 +327,7 @@ class StagedBuildTests(unittest.TestCase):
             environment = self._fake_environment(root)
             environment["WQFILES_FINAL_IPA"] = str(final)
             environment["FAKE_CLANG_ARGS"] = str(root / "clang-args")
+            environment["FAKE_SWIFT_LOG"] = str(root / "swift-log")
             result = subprocess.run(
                 [str(BUILD)], cwd=ROOT, env=environment,
                 text=True, capture_output=True, check=False, timeout=120,
@@ -318,6 +339,10 @@ class StagedBuildTests(unittest.TestCase):
             self.assertEqual(minimum, "15.0")
             targets = [a for a in arguments if a.startswith("-miphoneos-version-min=")]
             self.assertEqual(targets, ["-miphoneos-version-min=15.0"])
+            self.assertEqual((root / "swift-log").read_text().splitlines(),
+                             ["WQFiles WQShortcuts.swift", "WQExternalOnline WQExternalOnline.swift"])
+            self.assertTrue(any(a.endswith("/WQShortcutsIntents.o") for a in arguments))
+            self.assertTrue(any(a.endswith("/WQExternalOnline.o") for a in arguments))
 
     def test_success_publishes_only_a_validated_zip(self):
         with tempfile.TemporaryDirectory() as directory:
