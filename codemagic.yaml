@@ -9,6 +9,7 @@ workflows:
       - name: Validate and build the WQ project
         script: |
           set -e
+          chmod +x build.sh tests/*.sh
           bash build.sh
           unzip -tq WQFiles.ipa
     artifacts:

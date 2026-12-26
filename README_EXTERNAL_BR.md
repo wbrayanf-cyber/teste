@@ -28,6 +28,7 @@ Arquivos importados manualmente continuam usando Ativar/Desativar como movimenta
 O ZIP é projeto-fonte, não IPA pronta. A compilação real exige macOS/Xcode. O WQ mantém os entitlements e o processo de assinatura ad-hoc originais; em CodeMagic, use o workflow `wq-external-ios` ou no macOS:
 
 ```sh
+chmod +x build.sh tests/*.sh
 bash build.sh
 ```
 

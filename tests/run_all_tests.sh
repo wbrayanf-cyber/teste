@@ -130,7 +130,8 @@ compile_run WQLaunchServicesTests -DWQ_LS_TESTING WQLaunchServices.m WQLocalizat
 
 printf '\n== WQLocalizationTests (runtime, all languages) ==\n'
 localization_status=0
-run_bounded "$TEST_TIMEOUT" tests/run_localization_tests.sh > "$OUT/localization-runtime.log" 2>&1 || localization_status=$?
+# Run via Bash even if Git/ZIP extraction dropped the executable bit.
+run_bounded "$TEST_TIMEOUT" bash tests/run_localization_tests.sh > "$OUT/localization-runtime.log" 2>&1 || localization_status=$?
 if [[ $localization_status -ne 0 ]]; then
     cat "$OUT/localization-runtime.log" >&2
     [[ $localization_status -eq 124 ]] && echo "TIMEOUT: localization tests did not finish within ${TEST_TIMEOUT}s" >&2
