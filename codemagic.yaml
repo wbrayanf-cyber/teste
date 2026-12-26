@@ -1,0 +1,28 @@
+workflows:
+  wq-ios:
+    name: WQ iOS (ad-hoc IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build and validate WQFiles IPA
+        script: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          repo_root="$CM_BUILD_DIR"
+          if [[ -f "$repo_root/build.sh" ]]; then
+            project_dir="$repo_root"
+          elif [[ -f "$repo_root/WQFiles-0.9.93/build.sh" ]]; then
+            project_dir="$repo_root/WQFiles-0.9.93"
+          else
+            echo "build.sh not found. Upload the source files to the repository root." >&2
+            exit 1
+          fi
+          cd "$project_dir"
+          export WQFILES_FINAL_IPA="$repo_root/WQFiles.ipa"
+          export WQ_SKIP_PREFLIGHT=0
+          bash ./build.sh
+          test -s "$WQFILES_FINAL_IPA"
+    artifacts:
+      - WQFiles.ipa
