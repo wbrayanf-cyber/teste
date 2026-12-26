@@ -20,6 +20,8 @@ workflows:
             exit 1
           fi
           cd "$project_dir"
+          # Uploads from Windows/GitHub may restore scripts as non-executable.
+          chmod u+x ./build.sh ./tests/*.sh
           export WQFILES_FINAL_IPA="$repo_root/WQFiles.ipa"
           export WQ_SKIP_PREFLIGHT=0
           bash ./build.sh
