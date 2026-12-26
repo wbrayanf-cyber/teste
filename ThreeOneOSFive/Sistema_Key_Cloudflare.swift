@@ -533,9 +533,6 @@ struct LicenseGateCloudflare<Content: View>: View {
         let submitHeight = max(44, layoutWidth * (98.0 / 710.0))
         let submitTopSpacing = max(0, layoutWidth * (28.0 / 710.0) - 8)
         let horizontalPadding = max(0, (layoutWidth - 12 - fieldWidth) / 2)
-        let outerCardWidth = layoutWidth * (702.0 / 710.0)
-        let outerCardExpansion = max(0, (outerCardWidth - (layoutWidth - 12)) / 2)
-        let cardCornerRadius = layoutWidth * (42.0 / 710.0)
         let cardTopInset = layoutWidth * (32.0 / 710.0)
         let cardBottomInset = layoutWidth * (2.0 / 710.0)
         return VStack(alignment: .leading, spacing: 8) {
@@ -573,7 +570,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             .padding(.leading, 15)
             .padding(.trailing, 3)
             .frame(height: fieldHeight)
-            .background(Color.white.opacity(0.075),
+            .background(Color.black.opacity(0.65),
                         in: RoundedRectangle(cornerRadius: fieldCornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: fieldCornerRadius)
@@ -649,23 +646,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         .padding(.top, cardTopInset)
         .padding(.bottom, cardBottomInset)
         .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: cardCornerRadius)
-                .fill(Color(red: 0.14, green: 0.105, blue: 0.112).opacity(0.78))
-                .padding(.horizontal, -outerCardExpansion)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: cardCornerRadius)
-                .strokeBorder(
-                    LinearGradient(stops: [
-                        .init(color: Color.white.opacity(0.05), location: 0),
-                        .init(color: Color.white.opacity(0.10), location: 0.60),
-                        .init(color: Color.white.opacity(0.10), location: 1)
-                    ], startPoint: .top, endPoint: .bottom),
-                    lineWidth: 1)
-                .padding(.horizontal, -outerCardExpansion)
-        }
-        .shadow(color: .black.opacity(0.24), radius: 16, x: 0, y: 8)
+
     }
 
     private var holidayActivityBadge: some View {
@@ -936,15 +917,10 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Shared scenic wallpaper. The dashboard adds a small contrast layer.
-struct ExternalScenicBackgroundView: View {
+// Scenic wallpaper for the login screen.
+private struct ExternalScenicBackgroundView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    private let extraDim: Double
-
-    init(extraDim: Double = 0) {
-        self.extraDim = extraDim
-    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -967,10 +943,6 @@ struct ExternalScenicBackgroundView: View {
                             .init(color: .black.opacity(0.06), location: 0.74),
                             .init(color: .black.opacity(0.12), location: 1)],
                     startPoint: .top, endPoint: .bottom)
-
-                if extraDim > 0 {
-                    Color.black.opacity(extraDim)
-                }
             }
         }
         .clipped()

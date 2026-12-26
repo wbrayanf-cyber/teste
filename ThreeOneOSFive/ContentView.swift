@@ -30,7 +30,7 @@ struct ContentView: View {
     }
 }
 
-// Only the live active-user count remains at the beginning of the dashboard.
+// The live active-user count remains visible above the scrolling catalog.
 private struct DashboardActiveUsersHeader: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
 
@@ -375,6 +375,13 @@ private struct RoyalDashboardView: View {
                         tint: supported ? .green : .red, color: supported ? .green : .red)
                 remainingDaysRow
             }
+            .padding(8)
+            .overlay {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, 1)
     }
@@ -507,7 +514,6 @@ private struct RoyalDashboardView: View {
     var body: some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                DashboardActiveUsersHeader()
                 deviceInfoList
                 catalogPanel
                 CommunityLinksButton()
@@ -520,10 +526,14 @@ private struct RoyalDashboardView: View {
             .padding(.top, 5)
             .padding(.bottom, 32)
         }
-        .background {
-            ExternalScenicBackgroundView(extraDim: 0.12)
-                .ignoresSafeArea()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            DashboardActiveUsersHeader()
+                .padding(.horizontal, 16)
+                .padding(.top, 5)
+                .padding(.bottom, 7)
+                .background(Color.black)
         }
+        .background(Color.black.ignoresSafeArea())
         .accessibilityIdentifier("externalDashboardScroll")
         .preferredColorScheme(.dark)
         .task {
@@ -603,7 +613,7 @@ private struct RoyalDashboardView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
@@ -1789,13 +1799,13 @@ private struct DashboardFileRowContent: View, Equatable {
         HStack(spacing: 13) {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
-                .padding(2)
-                .frame(width: texture ? 82 : 47, height: texture ? 96 : 47)
+                .padding(texture ? 0 : 2)
+                .frame(width: texture ? 78 : 47, height: texture ? 78 : 47)
                 .overlay {
-                    if !texture {
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color(red: 0.26, green: 0.035, blue: 0.055), lineWidth: 1)
-                    }
+                    RoundedRectangle(cornerRadius: texture ? 13 : 12)
+                        .strokeBorder(Color(red: 0.26, green: 0.035, blue: 0.055), lineWidth: 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
@@ -1821,8 +1831,8 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.trailing, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: texture ? 120 : 81)
-        .background(Color.black.opacity(0.60), in: RoundedRectangle(cornerRadius: 18))
+        .frame(height: texture ? 112 : 81)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -1887,13 +1897,13 @@ private struct CatalogSkinIcon: View, Equatable {
             if texture {
                 Group {
                     if loadedKey == photoKey, let thumbnail {
-                        Image(uiImage: thumbnail).resizable().scaledToFit()
+                        Image(uiImage: thumbnail).resizable().scaledToFill()
                     } else {
                         Image("ExternalFileIcon").resizable().scaledToFit()
                     }
                 }
-                .frame(width: 78, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(width: 78, height: 78, alignment: .top)
+                .clipShape(RoundedRectangle(cornerRadius: 13))
                 .task(id: photoKey) {
                     guard let key = photoKey, let photo else {
                         loadedKey = nil
