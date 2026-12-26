@@ -1,8 +1,8 @@
 //
 //  WQWindows.h
-//  WQ Files: windows of the four tabs (#121), without UIKit
+//  WQ Files: windows of the five tabs (#121), without UIKit
 //
-//  A window is a set of the four tabs: Home, Apps, Clean and Backups. Kept
+//  A window is a set of the five tabs: Home, Apps, Clean, Backups and Patches. Kept
 //  here: which windows there are, the screens each tab of each one shows
 //  (oldest first), which tab is selected, which window is in front and
 //  which were used last, and how that is saved.
@@ -14,17 +14,17 @@ NS_ASSUME_NONNULL_BEGIN
 
 extern NSString *const WQWindowsDefaultsKey;
 extern const NSUInteger WQWindowLimit;
-extern const NSUInteger WQWindowTabCount;   // Home, Apps, Clean, Backups
+extern const NSUInteger WQWindowTabCount;   // Home, Apps, Clean, Backups, Patches
 
 @interface WQWindowRecord : NSObject
 @property (nonatomic, readonly, copy) NSString *identifier;
 // A tab's stack is the screens above its start screen, oldest first:
 // folders ({path, title, readOnly}) and tools ({screen: apps, clean or
-// backups}); empty = the start screen. This is the Home tab's.
+// backups or patches}); empty = the start screen. This is the Home tab's.
 @property (nonatomic, copy) NSArray<NSDictionary *> *folders;
 // The tab selected in this window, 0 (Home) to WQWindowTabCount - 1.
 @property (nonatomic) NSUInteger tab;
-// A tab's screens above its start screen (Home, Apps, Clean or Backups).
+// A tab's screens above its start screen (Home, Apps, Clean, Backups or Patches).
 - (NSArray<NSDictionary *> *)foldersForTab:(NSUInteger)tab;
 - (void)setFolders:(NSArray<NSDictionary *> *)folders forTab:(NSUInteger)tab;
 // What the selected tab shows on top: an entry, a tool's start screen

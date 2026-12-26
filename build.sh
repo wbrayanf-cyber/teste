@@ -127,7 +127,6 @@ SDK=$(xcrun --sdk iphoneos --show-sdk-path)
 # further down.
 SWIFT_TARGET="arm64-apple-ios$MINIMUM_IOS_VERSION"
 SWIFT_OBJECT="$OUT/WQShortcutsIntents.o"
-ONLINE_OBJECT="$OUT/WQExternalOnline.o"
 # Below iOS 15.4 the Swift object asks for the toolchain's static
 # compatibility libraries (swiftCompatibility56, ...), which aren't in the SDK.
 SWIFT_COMPAT_LIBS="$(dirname "$(dirname "$(xcrun --sdk iphoneos --find swiftc)")")/lib/swift/iphoneos"
@@ -140,18 +139,12 @@ xcrun --sdk iphoneos swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -module-name WQF
     -Xfrontend -const-gather-protocols-file -Xfrontend "$OUT/appintents-protocols.json" \
     -c WQShortcuts.swift -o "$SWIFT_OBJECT"
 [[ -f "$SWIFT_OBJECT" && -f "$OUT/WQShortcutsIntents.swiftconstvalues" ]] || fail "swiftc wrote no Shortcuts object or constant values"
-# Compile the isolated license/catalog and local workspace service without altering Shortcuts metadata.
-xcrun --sdk iphoneos swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -module-name WQExternalOnline -parse-as-library -O \
-    -swift-version 5 -warnings-as-errors -module-cache-path "$OUT/ModuleCache" \
-    -c WQExternalOnline.swift -o "$ONLINE_OBJECT"
-[[ -f "$ONLINE_OBJECT" ]] || fail "swiftc wrote no online service object"
-
 xcrun --sdk iphoneos clang -fobjc-arc -fmodules -fmodules-cache-path="$OUT/ModuleCache" -arch arm64 \
     -miphoneos-version-min="$MINIMUM_IOS_VERSION" \
     -isysroot "$SDK" -Wall -Wextra -Werror -O2 ${WQ_EXTRA_CFLAGS:-} \
     -framework UIKit -framework Foundation -framework Security -framework UniformTypeIdentifiers -framework JavaScriptCore \
-    -weak_framework AppIntents -framework CryptoKit \
-    WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQWindows.m WQExternalStore.m WQExternalDashboard.m WQExternalLogin.m main.m "$SWIFT_OBJECT" "$ONLINE_OBJECT" \
+    -weak_framework AppIntents \
+    WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQWindows.m WQPatchTarget.m WQPatchPackage.m WQPatchStore.m WQPatches.m main.m "$SWIFT_OBJECT" \
     -L "$SDK/usr/lib/swift" -L "$SWIFT_COMPAT_LIBS" -Xlinker -rpath -Xlinker /usr/lib/swift -lsqlite3 -lz -o "$APP/WQFiles"
 LINKED_SDK=$(build_version_field sdk "$APP/WQFiles")
 LINKED_SDK_NUMBER=$(sdk_number "$LINKED_SDK") || fail "can't read the SDK the binary is linked with (vtool reported '$LINKED_SDK')"
@@ -161,8 +154,6 @@ if (( LINKED_SDK_NUMBER < $(sdk_number "$MINIMUM_SDK_STAMP") )); then
     echo "linked with iOS SDK $LINKED_SDK; stamped SDK $MINIMUM_SDK_STAMP (full screen on the iPhone Duo)"
 fi
 cp Info.plist "$APP/Info.plist"
-# External dashboard file artwork (provided by the project owner).
-if [[ -f "$ROOT/icons/ExternalFileIcon.png" ]]; then cp "$ROOT/icons/ExternalFileIcon.png" "$APP/ExternalFileIcon.png"; fi
 # What the Shortcuts app reads to list the actions: without this folder in the
 # app, the Swift code is there but no action shows up.
 SWIFT_TOOLCHAIN=$(dirname "$(dirname "$(dirname "$(xcrun --sdk iphoneos --find swiftc)")")")

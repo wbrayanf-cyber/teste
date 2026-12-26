@@ -97,7 +97,6 @@ compile_run() {
 }
 
 compile_run WQCoreTests WQCore.m tests/WQCoreTests.m
-compile_run WQExternalStoreTests WQExternalStore.m tests/WQExternalStoreTests.m
 compile_run WQAccessSafetyTests tests/WQAccessSafetyTests.m
 compile_run WQHotdogTests tests/WQHotdogTests.m
 compile_run WQAccessMutationTests WQLocalization.m tests/WQAccessMutationTests.m WQCore.m WQHotdog.m -lsqlite3
@@ -116,6 +115,9 @@ compile_run WQCacheSafetyTests tests/WQCacheSafetyTests.m
 compile_run WQPlistEditorSupportTests tests/WQPlistEditorSupportTests.m
 compile_run WQThemeNamingTests tests/WQThemeNamingTests.m
 compile_run WQWindowsTests WQWindows.m tests/WQWindowsTests.m
+compile_run WQPatchTargetTests WQPatchTarget.m tests/WQPatchTargetTests.m
+compile_run WQPatchStoreTests WQPatchTarget.m WQPatchPackage.m WQPatchStore.m WQLocalization.m tests/WQPatchStoreTests.m -lz
+compile_run WQPatchPackageTests WQPatchTarget.m WQPatchPackage.m tests/WQPatchPackageTests.m -lz
 compile_run WQHexViewerHelpersTests tests/WQHexViewerHelpersTests.m
 compile_run WQArchiveTests -DWQ_ARCHIVE_TESTING WQArchive.m WQLocalization.m tests/WQArchiveTests.m -lz
 compile_run WQSyntaxTests WQSyntax.m tests/WQSyntaxTests.m
@@ -130,8 +132,7 @@ compile_run WQLaunchServicesTests -DWQ_LS_TESTING WQLaunchServices.m WQLocalizat
 
 printf '\n== WQLocalizationTests (runtime, all languages) ==\n'
 localization_status=0
-# Run via Bash even if Git/ZIP extraction dropped the executable bit.
-run_bounded "$TEST_TIMEOUT" bash tests/run_localization_tests.sh > "$OUT/localization-runtime.log" 2>&1 || localization_status=$?
+run_bounded "$TEST_TIMEOUT" tests/run_localization_tests.sh > "$OUT/localization-runtime.log" 2>&1 || localization_status=$?
 if [[ $localization_status -ne 0 ]]; then
     cat "$OUT/localization-runtime.log" >&2
     [[ $localization_status -eq 124 ]] && echo "TIMEOUT: localization tests did not finish within ${TEST_TIMEOUT}s" >&2
@@ -160,7 +161,7 @@ if [[ "${WQ_SKIP_IOS_CHECK:-0}" != 1 ]]; then
     printf '\n== Strict iOS arm64 syntax/link checks ==\n'
     IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
     MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' Info.plist)
-    SOURCES=(WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQWindows.m WQExternalStore.m WQExternalDashboard.m WQExternalLogin.m main.m)
+    SOURCES=(WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQWindows.m WQPatchTarget.m WQPatchPackage.m WQPatchStore.m WQPatches.m main.m)
     FLAGS=(-fobjc-arc -fmodules "-fmodules-cache-path=$MODULES/ios" -arch arm64 "-miphoneos-version-min=$MIN_OS" -isysroot "$IOS_SDK" -Wall -Wextra -Werror -O2)
     xcrun --sdk iphoneos clang -fsyntax-only "${FLAGS[@]}" "${SOURCES[@]}" > "$OUT/ios-syntax.log" 2>&1 || {
         cat "$OUT/ios-syntax.log" >&2
@@ -179,16 +180,10 @@ if [[ "${WQ_SKIP_IOS_CHECK:-0}" != 1 ]]; then
         cat "$OUT/ios-swift.log" >&2
         exit 1
     }
-    xcrun --sdk iphoneos swiftc -target "arm64-apple-ios$MIN_OS" -sdk "$IOS_SDK" -module-name WQExternalOnline -parse-as-library -O \
-        -swift-version 5 -warnings-as-errors -module-cache-path "$MODULES/swift" \
-        -c WQExternalOnline.swift -o "$OUT/WQExternalOnline.o" > "$OUT/ios-online-swift.log" 2>&1 || {
-        cat "$OUT/ios-online-swift.log" >&2
-        exit 1
-    }
     xcrun --sdk iphoneos clang "${FLAGS[@]}" -framework UIKit -framework Foundation -framework Security -framework UniformTypeIdentifiers -framework JavaScriptCore -lsqlite3 -lz \
-        -weak_framework AppIntents -framework CryptoKit -L "$IOS_SDK/usr/lib/swift" \
+        -weak_framework AppIntents -L "$IOS_SDK/usr/lib/swift" \
         -L "$(dirname "$(dirname "$(xcrun --sdk iphoneos --find swiftc)")")/lib/swift/iphoneos" \
-        "${SOURCES[@]}" "$OUT/WQShortcutsIntents.o" "$OUT/WQExternalOnline.o" -o "$OUT/WQFiles-link-check-swift" > "$OUT/ios-link-swift.log" 2>&1 || {
+        "${SOURCES[@]}" "$OUT/WQShortcutsIntents.o" -o "$OUT/WQFiles-link-check-swift" > "$OUT/ios-link-swift.log" 2>&1 || {
         cat "$OUT/ios-link-swift.log" >&2
         exit 1
     }

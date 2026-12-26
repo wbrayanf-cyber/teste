@@ -1494,3 +1494,31 @@
 "Save to Files…" = "שמירה ב״קבצים״…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "הושמטו: %lu. לא ניתן היה לקרוא את הפריטים האלה, או שהם קישורים או קבצים מיוחדים.";
 "This is part of your photo, music or ringtone library. Deleting it here can damage the library. If possible, delete it in the Photos or Music app instead." = "זה חלק מספריית התמונות, המוזיקה או הצלצולים שלך. מחיקה מכאן עלולה לפגוע בספרייה. אם אפשר, יש למחוק ביישום תמונות או מוזיקה.";
+
+/* Local patches */
+"Patches" = "Patches";
+"Patch operation failed" = "Patch operation failed";
+"Patch destination" = "Patch destination";
+"Enter the relative file path inside Documents/PatchTargets, including its filename." = "Enter the relative file path inside Documents/PatchTargets, including its filename.";
+"Patch storage could not be loaded. Pull down to retry." = "Patch storage could not be loaded. Pull down to retry.";
+"Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file." = "Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file.";
+"Recovery needed" = "Recovery needed";
+"Patch active" = "Patch active";
+"Patch inactive" = "Patch inactive";
+"Activate patch" = "Activate patch";
+"Deactivate patch" = "Deactivate patch";
+"Retry" = "Retry";
+"Delete patch?" = "Delete patch?";
+"Only regular files up to 64 MiB are supported." = "Only regular files up to 64 MiB are supported.";
+"Patch storage is not a regular directory." = "Patch storage is not a regular directory.";
+"Patch record is missing or invalid." = "Patch record is missing or invalid.";
+"Destination changed outside Patches. Original backup was retained." = "Destination changed outside Patches. Original backup was retained.";
+"Enter a relative destination file path without links or parent components." = "Enter a relative destination file path without links or parent components.";
+"A patch already uses this destination." = "A patch already uses this destination.";
+"Patch status changed. Please try again." = "Patch status changed. Please try again.";
+"Deactivate the patch before deleting it." = "Deactivate the patch before deleting it.";
+"Import file or package" = "Import file or package";
+"Create patch package" = "Create patch package";
+"Patch actions" = "Patch actions";
+"No patches yet. Tap + to import or create a package." = "No patches yet. Tap + to import or create a package.";
+"Invalid or oversized patch package." = "Invalid or oversized patch package.";

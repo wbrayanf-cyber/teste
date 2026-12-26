@@ -1,0 +1,86 @@
+#import <Foundation/Foundation.h>
+#import "WQPatchStore.h"
+
+static int failures;
+#define Check(condition) do { if (!(condition)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition); failures++; } } while (0)
+static NSData *bytes(NSString *string) { return [string dataUsingEncoding:NSUTF8StringEncoding]; }
+
+int main(void)
+{
+    @autoreleasepool {
+        NSString *home = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *targets = [home stringByAppendingPathComponent:@"Documents/PatchTargets"];
+        Check([fm createDirectoryAtPath:targets withIntermediateDirectories:YES attributes:nil error:NULL]);
+        NSString *original = [targets stringByAppendingPathComponent:@"file"];
+        NSString *source = [home stringByAppendingPathComponent:@"import.bin"];
+        Check([bytes(@"original") writeToFile:original atomically:YES]);
+        Check([bytes(@"patch") writeToFile:source atomically:YES]);
+        WQPatchStore *store = [[WQPatchStore alloc] initWithHome:home];
+        Check(![store importFile:source destination:@"../escape" error:NULL]);
+        Check([store importFile:source destination:@"file" error:NULL]);
+        Check(![store importFile:source destination:@"FILE" error:NULL]);
+        NSArray *entries = [store entries:NULL];
+        Check(entries.count == 1);
+        NSString *identifier = entries.firstObject[@"id"];
+        Check([store toggle:identifier expectedState:@"inactive" error:NULL]);
+        Check([[NSData dataWithContentsOfFile:original] isEqual:bytes(@"patch")]);
+        Check(![store remove:identifier error:NULL]);
+        // Relaunch: active state and backup are still present.
+        store = [[WQPatchStore alloc] initWithHome:home];
+        Check([[[store entries:NULL].firstObject objectForKey:@"state"] isEqual:@"active"]);
+        Check(![store toggle:identifier expectedState:@"inactive" error:NULL]);
+        Check([bytes(@"other edit") writeToFile:original atomically:YES]);
+        Check(![store toggle:identifier expectedState:@"active" error:NULL]);
+        Check([[NSData dataWithContentsOfFile:original] isEqual:bytes(@"other edit")]);
+        Check([bytes(@"patch") writeToFile:original atomically:YES]);
+        Check([store toggle:identifier expectedState:@"active" error:NULL]);
+        Check([[NSData dataWithContentsOfFile:original] isEqual:bytes(@"original")]);
+        Check([store remove:identifier error:NULL]);
+        Check([store importFile:source destination:@"new/fresh" error:NULL]);
+        identifier = [store entries:NULL].firstObject[@"id"];
+        Check([store toggle:identifier expectedState:@"inactive" error:NULL]);
+        NSString *fresh = [targets stringByAppendingPathComponent:@"new/fresh"];
+        Check([[NSData dataWithContentsOfFile:fresh] isEqual:bytes(@"patch")]);
+        // Mimic a process killed after an atomic activation but before saving active.
+        NSString *manifest = [home stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"Library/Application Support/WQLocalPatches/%@/record.plist", identifier]];
+        NSMutableDictionary *record = [NSPropertyListSerialization propertyListWithData:[NSData dataWithContentsOfFile:manifest]
+            options:NSPropertyListMutableContainers format:NULL error:NULL];
+        record[@"state"] = @"activating";
+        NSData *journal = [NSPropertyListSerialization dataWithPropertyList:record format:NSPropertyListBinaryFormat_v1_0 options:0 error:NULL];
+        Check([journal writeToFile:manifest atomically:YES]);
+        store = [[WQPatchStore alloc] initWithHome:home];
+        Check([[[store entries:NULL].firstObject objectForKey:@"state"] isEqual:@"active"]);
+        Check([store toggle:identifier expectedState:@"active" error:NULL]);
+        Check(![fm fileExistsAtPath:fresh]);
+        Check([store remove:identifier error:NULL]);
+        Check([store entries:NULL].count == 0);
+        // A self-contained package carries its payload and destination.
+        NSString *package = [home stringByAppendingPathComponent:@"test.wqpatch"];
+        Check(![store createPackageFromFile:source destination:@"../outside" toPath:package error:NULL]);
+        Check([store createPackageFromFile:source destination:@"packages/config.bin" toPath:package error:NULL]);
+        Check([store entries:NULL].count == 0); // exporting does not install
+        Check([store importPackage:package error:NULL]);
+        Check(![store importPackage:package error:NULL]); // duplicate destination
+        NSDictionary *imported = [store entries:NULL].firstObject;
+        Check([imported[@"destination"] isEqual:@"packages/config.bin"]);
+        Check([imported[@"name"] isEqual:source.lastPathComponent]);
+        Check([imported[@"state"] isEqual:@"inactive"]);
+        NSString *packageTarget = [targets stringByAppendingPathComponent:@"packages/config.bin"];
+        Check(![fm fileExistsAtPath:packageTarget]);
+        Check([store toggle:imported[@"id"] expectedState:@"inactive" error:NULL]);
+        Check([[NSData dataWithContentsOfFile:packageTarget] isEqual:bytes(@"patch")]);
+        Check([store toggle:imported[@"id"] expectedState:@"active" error:NULL]);
+        Check(![fm fileExistsAtPath:packageTarget]);
+        NSMutableData *damaged = [[NSData dataWithContentsOfFile:package] mutableCopy];
+        ((uint8_t *)damaged.mutableBytes)[damaged.length - 1] ^= 1;
+        Check([damaged writeToFile:package atomically:YES]);
+        Check(![store importPackage:package error:NULL]);
+        Check([store remove:imported[@"id"] error:NULL]);
+        [fm removeItemAtPath:home error:NULL];
+        if (failures) return 1;
+        puts("WQPatchStoreTests: passed");
+    }
+    return 0;
+}

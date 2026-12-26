@@ -151,6 +151,11 @@ static void TestTabsPerWindow(void)
     // Saved before tabs existed: Home only, Home selected.
     WQWindowList *old = [[WQWindowList alloc] initWithSaved:@{ @"windows": @[@{ @"id": @"A", @"folders": @[folder(@"/a")] }], @"current": @0 }];
     WQCheck(old.currentWindow.tab == 0 && old.currentWindow.folders.count == 1 && [old.currentWindow foldersForTab:3].count == 0);
+    // Fifth tab persists without moving the existing tab indices.
+    old.currentWindow.tab = 4;
+    WQCheck([old.currentWindow.frontEntry isEqual:(@{ @"screen": @"patches" })]);
+    WQWindowList *patch = [[WQWindowList alloc] initWithSaved:old.savedForm];
+    WQCheck(patch.currentWindow.tab == 4 && [patch.currentWindow foldersForTab:4].count == 0);
     // Bad tab values and entries.
     WQWindowList *bad = [[WQWindowList alloc] initWithSaved:@{ @"windows": @[@{ @"id": @"B", @"tab": @"x", @"tabs": @[@5, @[@{ @"path": @"rel" }, folder(@"/ok")]] }] }];
     WQCheck(bad.currentWindow.tab == 0 && [bad.currentWindow foldersForTab:1].count == 0 && [bad.currentWindow foldersForTab:2].count == 1);

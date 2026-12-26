@@ -45,20 +45,7 @@
 #import "WQInspector.h"
 #import "WQCrash.h"
 #import "WQWindows.h"
-#import "WQExternalDashboard.h"
-#import "WQExternalLogin.h"
-#import "WQExternalOnlineBridge.h"
-
-static void wq_show_external_dashboard(UIViewController *host);
-
-static UIBarButtonItem *wq_external_dashboard_button(id target)
-{
-    UIBarButtonItem *button = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"square.grid.2x2.fill"]
-                                                              style:UIBarButtonItemStylePlain
-                                                             target:target action:@selector(openExternalDashboard)];
-    button.accessibilityLabel = @"External iOS";
-    return button;
-}
+#import "WQPatches.h"
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
@@ -10365,8 +10352,6 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
     NSString *_availableVersion;
 }
 
-- (void)openExternalDashboard { wq_show_external_dashboard(self); }
-
 - (instancetype)init
 {
     if ((self = [super initWithNibName:nil bundle:nil])) {
@@ -10388,7 +10373,7 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
                                                            action:@selector(openSettings)];
     gear.accessibilityLabel = WQLocalizedNullable(@"Settings");
     // Windows is on the left, as on every other screen (willShowViewController).
-    self.navigationItem.rightBarButtonItems = @[gear, wq_recent_bar_button(self), wq_external_dashboard_button(self)];
+    self.navigationItem.rightBarButtonItems = @[gear, wq_recent_bar_button(self)];
 
     [self buildInterface];
     [self rebuildLocations];
@@ -12196,13 +12181,14 @@ static UITabBarItem *wq_home_tab_item(void)
     return [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Home") image:[UIImage systemImageNamed:@"house.fill"] tag:0];
 }
 
-// Each window has all four tabs (#121).
+// Each window has all five tabs (#121).
 static UITabBarItem *wq_window_tab_item(NSUInteger tab)
 {
     switch (tab) {
         case 1: return [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Apps") image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] tag:1];
         case 2: return [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean") image:[UIImage systemImageNamed:@"sparkles"] tag:2];
         case 3: return [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Backups") image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] tag:3];
+        case 4: return [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Patches") image:[UIImage systemImageNamed:@"doc.badge.gearshape"] tag:4];
         default: return wq_home_tab_item();
     }
 }
@@ -12232,6 +12218,7 @@ static NSDictionary *wq_window_entry(UIViewController *vc)
     if ([vc isKindOfClass:WQAppsViewController.class]) return @{ @"screen": @"apps" };
     if ([vc isKindOfClass:WQCacheCleanerViewController.class]) return @{ @"screen": @"clean" };
     if ([vc isKindOfClass:WQPrismVaultViewController.class]) return @{ @"screen": @"backups" };
+    if ([vc isKindOfClass:WQPatchesViewController.class]) return @{ @"screen": @"patches" };
     return nil;   // Log, Settings lists, search and the like are not kept
 }
 
@@ -12241,6 +12228,7 @@ static UIViewController *wq_window_tab_root(NSUInteger tab)
         case 1: return [WQAppsViewController new];
         case 2: return [WQCacheCleanerViewController new];
         case 3: return [WQPrismVaultViewController new];
+        case 4: return [WQPatchesViewController new];
         default: return [WQPrismHomeViewController new];
     }
 }
@@ -12269,6 +12257,7 @@ static UIViewController *wq_window_screen(NSDictionary *entry)
     if ([screen isEqualToString:@"apps"]) return [WQAppsViewController new];
     if ([screen isEqualToString:@"clean"]) return [WQCacheCleanerViewController new];
     if ([screen isEqualToString:@"backups"]) return [WQPrismVaultViewController new];
+    if ([screen isEqualToString:@"patches"]) return [WQPatchesViewController new];
     if (screen) return nil;
     WQDirViewController *dir = [[WQDirViewController alloc] initWithPath:entry[@"path"]
                                                                    title:entry[@"titleKey"] ? WQLocalized(entry[@"titleKey"]) : entry[@"title"]];
@@ -12282,6 +12271,7 @@ static NSString *wq_window_entry_title(NSDictionary *entry)
     NSString *screen = entry[@"screen"];
     if (!entry) return WQLocalized(@"Home");
     if (!screen) return entry[@"titleKey"] ? WQLocalized(entry[@"titleKey"]) : entry[@"title"];
+    if ([screen isEqualToString:@"patches"]) return WQLocalized(@"Patches");
     return WQLocalized([screen isEqualToString:@"apps"] ? @"Apps" : [screen isEqualToString:@"clean"] ? @"Cache Cleaner" : @"Backups");
 }
 
@@ -12289,7 +12279,7 @@ static NSString *wq_window_entry_title(NSDictionary *entry)
 @property (nonatomic, weak, readonly) UITabBarController *tabs;
 @property (nonatomic, readonly) WQWindowList *list;
 - (instancetype)initWithTabs:(UITabBarController *)tabs;
-// The four tabs of the window in front, and the tab to select.
+// The five tabs of the window in front, and the tab to select.
 - (NSArray<WQNavigationController *> *)firstNavigationControllers;
 - (NSUInteger)firstTab;
 - (void)tabSelected;
@@ -12598,7 +12588,7 @@ static BOOL gWQWindowsTestingLaunch;   // the simulator fixture: a launch withou
 @end
 
 @implementation WQWindowManager {
-    NSMutableDictionary<NSString *, NSArray<WQNavigationController *> *> *_live;   // a window's four tabs
+    NSMutableDictionary<NSString *, NSArray<WQNavigationController *> *> *_live;   // a window's five tabs
     NSMutableDictionary<NSString *, UIImage *> *_snapshots;
     // At launch the window in front gets its folders back once the access
     // check passed (as Reopen Last Folder did); until then its start screen
@@ -13146,7 +13136,7 @@ static const NSTimeInterval kWQBottomBarDelay = 1.0;
     [super viewDidLoad];
     _windows = [[WQWindowManager alloc] initWithTabs:self];
     gWQWindows = _windows;
-    // The window in front, with its own four tabs (#121).
+    // The window in front, with its own five tabs (#121).
     self.viewControllers = [_windows firstNavigationControllers];
     self.selectedIndex = [_windows firstTab];
     self.delegate = self;
@@ -13274,8 +13264,6 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
     NSString *_availableVersion;   // a newer release on GitHub
 }
 
-- (void)openExternalDashboard { wq_show_external_dashboard(self); }
-
 - (void)didReceiveMemoryWarning
 {
     [super didReceiveMemoryWarning];
@@ -13301,7 +13289,7 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
 {
     [super viewDidLoad];
     self.navigationController.navigationBar.prefersLargeTitles = YES;
-    self.navigationItem.leftBarButtonItems = @[wq_recent_bar_button(self), wq_external_dashboard_button(self)];
+    self.navigationItem.leftBarButtonItem = wq_recent_bar_button(self);
     self.tableView.tableFooterView = [self authorFooter];
     dispatch_async(wq_io(), ^{
         NSString *recovery = wq_recover_interrupted_restore();
@@ -13529,7 +13517,7 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
     // System Groups is the extra last row, on iOS 27 only.
     if (section == 3) return wq_worse_query_supported_os() ? 3 : 2;   // Access Route, hotd0g Local Setup, Reset Access Cache (worse_query only)
     if (section == 2) return 13;   // row 12: Load Apps Automatically, row 7: Sharing Password, row 8: Show Folder Sizes, row 9: App Store Icons, rows 10 and 11: Shortcuts read and change
-    return section == 0 ? (NSInteger)_locations.count + (wq_system_areas_offered() ? 1 : 0) : 11;   // row 10: Release Notes
+    return section == 0 ? (NSInteger)_locations.count + (wq_system_areas_offered() ? 1 : 0) : 12;   // row 10: Release Notes, row 11: Patches
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
@@ -13674,7 +13662,7 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
                            @[@"App Backups", @"clock.arrow.circlepath"], @[@"Backups", @"clock.arrow.circlepath"],
                            @[@"Recently Deleted", @"trash.circle"], @[@"Log", @"doc.plaintext"], @[@"Favorites", @"star"],
                            @[@"Recent", @"clock"], @[@"Inspectors", @"curlybraces"],
-                           @[@"Release Notes", @"list.bullet.rectangle"]];
+                           @[@"Release Notes", @"list.bullet.rectangle"], @[@"Patches", @"doc.badge.gearshape"]];
         c.text = WQLocalizedNullable(tools[(NSUInteger)indexPath.row][0]);
         c.image = [UIImage systemImageNamed:tools[(NSUInteger)indexPath.row][1]];
     }
@@ -13745,6 +13733,8 @@ UITabBarController *wq_windows_testing_tabs(BOOL atLaunch)
     } else if (indexPath.row == 10) {
         wq_open_release_notes(self.navigationController);
         return;
+    } else if (indexPath.row == 11) {
+        next = [WQPatchesViewController new];
     } else {
         next = [WQLogViewController new];
     }
@@ -14034,40 +14024,6 @@ static UIViewController *wq_make_root_view_controller(void)
     return [[WQNavigationController alloc] initWithRootViewController:[WQRootViewController new]];
 }
 
-static BOOL wq_any_unsaved_editor(void);
-
-static UIViewController *wq_make_external_dashboard(UIWindow *window)
-{
-    if (!wq_ios_supported()) return [WQUnsupportedViewController new];
-    if (!WQExternalOnlineService().authorized) {
-        WQExternalLogin *login = [WQExternalLogin new];
-        __weak UIWindow *weakWindow = window;
-        login.onAuthorized = ^{
-            UIWindow *strongWindow = weakWindow;
-            if (strongWindow && WQExternalOnlineService().authorized)
-                strongWindow.rootViewController = wq_make_external_dashboard(strongWindow);
-        };
-        return login;
-    }
-    WQExternalDashboard *dashboard = [WQExternalDashboard new];
-    __weak UIWindow *weakWindow = window;
-    dashboard.openBrowser = ^{
-        UIWindow *strongWindow = weakWindow;
-        if (strongWindow && WQExternalOnlineService().authorized) strongWindow.rootViewController = wq_make_root_view_controller();
-    };
-    return dashboard;
-}
-
-static void wq_show_external_dashboard(UIViewController *host)
-{
-    if (wq_any_unsaved_editor()) {
-        wq_alert(host, @"Unsaved changes", nil);
-        return;
-    }
-    UIWindow *window = host.view.window;
-    if (window) window.rootViewController = wq_make_external_dashboard(window);
-}
-
 static UIViewController *wq_top_view_controller(void);
 
 @interface WQSceneDelegate : UIResponder <UIWindowSceneDelegate>
@@ -14087,14 +14043,12 @@ static BOOL wq_crashed_last_run_take(void);
 #else
     UIWindow *window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
 #endif
-    window.rootViewController = wq_make_external_dashboard(window);
+    window.rootViewController = wq_make_root_view_controller();
     [window makeKeyAndVisible];
     self.window = window;
     [self applyThemeTint];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applyThemeTint)
                                                name:WQThemeChangedNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(externalAccessChanged)
-                                               name:@"WQExternalOnlineChanged" object:nil];
     if (options.URLContexts.count) [self scene:scene openURLContexts:options.URLContexts];
     if (wq_crashed_last_run_take()) {
         // Once the first screen is up; a report nobody hears of helps nobody.
@@ -14104,27 +14058,6 @@ static BOOL wq_crashed_last_run_take(void);
                               @"The last run ended in a crash. The crash report is in the Log. Sharing it in a GitHub issue helps to get the cause fixed.");
         });
     }
-}
-
-// Lock the current scene on revocation without discarding open WQ editors.
-- (void)externalAccessChanged
-{
-    if (WQExternalOnlineService().authorized) return;
-    UIViewController *root = self.window.rootViewController;
-    if (!root || [root isKindOfClass:WQExternalLogin.class] || [root isKindOfClass:WQUnsupportedViewController.class]) return;
-    if ([root isKindOfClass:WQExternalDashboard.class]) {
-        self.window.rootViewController = wq_make_external_dashboard(self.window);
-        return;
-    }
-    // Replacing the window root avoids presenting over a busy alert. The
-    // navigation stack is retained by the login until a valid session returns.
-    WQExternalLogin *login = [WQExternalLogin new];
-    __weak UIWindow *weakWindow = self.window;
-    login.onAuthorized = ^{
-        UIWindow *strongWindow = weakWindow;
-        if (strongWindow && WQExternalOnlineService().authorized) strongWindow.rootViewController = root;
-    };
-    self.window.rootViewController = login;
 }
 
 // A theme's accent colors the whole window (the iPad's floating tab bar only
@@ -14139,14 +14072,10 @@ static BOOL wq_crashed_last_run_take(void);
 // A .wqtheme or inspector .zip opened with WQ Files (share sheet, Files app).
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts
 {
-    if (!WQExternalOnlineService().authorized) return;
     for (UIOpenURLContext *context in contexts) {
         NSURL *url = context.URL;
         if (!url.isFileURL) continue;
         NSString *ext = url.pathExtension.lowercaseString;
-        if (([ext isEqualToString:@"wqtheme"] || [ext isEqualToString:@"zip"]) &&
-            [self.window.rootViewController isKindOfClass:WQExternalDashboard.class])
-            self.window.rootViewController = wq_make_root_view_controller();
         if ([ext isEqualToString:@"wqtheme"])
             dispatch_async(dispatch_get_main_queue(), ^{ wq_import_theme_url(wq_top_view_controller(), url); });
         else if ([ext isEqualToString:@"zip"])   // a custom inspector (#45)
@@ -14192,7 +14121,6 @@ static BOOL wq_design_switch_allowed(UIViewController *host, UISwitch *toggle)
 // New Design switched in Settings: every window gets the other start screen.
 static void wq_apply_design(void)
 {
-    if (!WQExternalOnlineService().authorized) return;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene.delegate isKindOfClass:WQSceneDelegate.class]) continue;
         UIWindow *window = ((WQSceneDelegate *)scene.delegate).window;

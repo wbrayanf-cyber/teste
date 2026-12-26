@@ -1494,3 +1494,31 @@
 "Save to Files…" = "Salvar em Arquivos…";
 "Left out: %lu. These items couldn't be read, or are links or special files." = "Itens omitidos: %lu. Não foi possível ler esses itens, ou eles são links ou arquivos especiais.";
 "This is part of your photo, music or ringtone library. Deleting it here can damage the library. If possible, delete it in the Photos or Music app instead." = "Isto faz parte da sua biblioteca de fotos, músicas ou toques. Apagar aqui pode danificar a biblioteca. Se possível, apague no app Fotos ou Música.";
+
+/* Local patches */
+"Patches" = "Patches";
+"Patch operation failed" = "Falha na operação do patch";
+"Patch destination" = "Destino do patch";
+"Enter the relative file path inside Documents/PatchTargets, including its filename." = "Informe o caminho relativo dentro de Documents/PatchTargets, incluindo o nome do arquivo.";
+"Patch storage could not be loaded. Pull down to retry." = "Não foi possível carregar os patches. Puxe para baixo para tentar novamente.";
+"Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file." = "Os destinos ficam em Documents/PatchTargets. Ao desativar, o original é restaurado ou o arquivo novo é removido.";
+"Recovery needed" = "Recuperação pendente";
+"Patch active" = "Ativo";
+"Patch inactive" = "Inativo";
+"Activate patch" = "Ativar";
+"Deactivate patch" = "Desativar";
+"Retry" = "Tentar novamente";
+"Delete patch?" = "Excluir patch?";
+"Only regular files up to 64 MiB are supported." = "Apenas arquivos comuns de até 64 MiB são aceitos.";
+"Patch storage is not a regular directory." = "O armazenamento de patches não é um diretório válido.";
+"Patch record is missing or invalid." = "Registro do patch ausente ou inválido.";
+"Destination changed outside Patches. Original backup was retained." = "O destino foi alterado fora dos patches. A cópia original foi preservada.";
+"Enter a relative destination file path without links or parent components." = "Informe um caminho de destino relativo, sem links ou componentes de diretórios superiores.";
+"A patch already uses this destination." = "Um patch já utiliza esse destino.";
+"Patch status changed. Please try again." = "O estado do patch mudou. Tente novamente.";
+"Deactivate the patch before deleting it." = "Desative o patch antes de excluí-lo.";
+"Import file or package" = "Importar arquivo ou pacote";
+"Create patch package" = "Criar pacote de patch";
+"Patch actions" = "Ações de patch";
+"No patches yet. Tap + to import or create a package." = "Nenhum patch. Toque em + para importar ou criar um pacote.";
+"Invalid or oversized patch package." = "Pacote de patch inválido ou acima do limite de tamanho.";
