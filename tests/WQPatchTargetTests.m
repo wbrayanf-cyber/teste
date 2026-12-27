@@ -21,7 +21,15 @@ static void checkRead(int parent, const char *name, const char *expected)
 int main(void)
 {
     char home[1024]; const char *temp = getenv("TMPDIR");
-    assert(snprintf(home, sizeof(home), "%s/wq-patch.XXXXXX", temp ? temp : "/tmp") < (int)sizeof(home));
+    if (!temp || !*temp) temp = "/tmp";
+    // The macOS preflight exports TMPDIR with a trailing slash. Construct
+    // one separator, not "//", so this fixture uses canonical path syntax
+    // without weakening the production Data Folder path validator.
+    size_t tempLength = strlen(temp);
+    while (tempLength && temp[tempLength - 1] == '/') tempLength--;
+    assert(tempLength < sizeof(home));
+    int written = snprintf(home, sizeof(home), "%.*s/wq-patch.XXXXXX", (int)tempLength, temp);
+    assert(written > 0 && written < (int)sizeof(home));
     assert(mkdtemp(home));
     assert(WQDurableWriteAll(-1, "x", 1) < 0 && errno == EBADF);
     assert(WQDurableSync(-1, 0) < 0 && errno == EBADF);
