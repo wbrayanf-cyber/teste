@@ -1,30 +1,41 @@
 workflows:
-  wq-ios:
-    name: WQ iOS (ad-hoc IPA)
-    instance_type: mac_mini_m2
+  ios-unsigned-ipa:
+    name: Build 3105 unsigned IPA
     max_build_duration: 60
+    instance_type: mac_mini_m2
     environment:
       xcode: latest
     scripts:
-      - name: Build and validate WQFiles IPA
+      - name: Build iOS app without code signing
         script: |
-          #!/usr/bin/env bash
-          set -euo pipefail
-          repo_root="$CM_BUILD_DIR"
-          if [[ -f "$repo_root/build.sh" ]]; then
-            project_dir="$repo_root"
-          elif [[ -f "$repo_root/WQFiles-0.9.93/build.sh" ]]; then
-            project_dir="$repo_root/WQFiles-0.9.93"
-          else
-            echo "build.sh not found. Upload the source files to the repository root." >&2
+          set -e
+          xcodebuild -project ThreeOneOSFive.xcodeproj \
+            -scheme "3105" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+      - name: Package unsigned IPA
+        script: |
+          set -e
+          APP_PATH="$CM_BUILD_DIR/DerivedData/Build/Products/Release-iphoneos/3105.app"
+          if [ ! -d "$APP_PATH" ]; then
+            APP_PATH=$(find "$CM_BUILD_DIR/DerivedData/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -type d -print -quit)
+          fi
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo 'ERROR: App bundle was not produced by xcodebuild.' >&2
             exit 1
           fi
-          cd "$project_dir"
-          # Uploads from Windows/GitHub may restore scripts as non-executable.
-          chmod u+x ./build.sh ./tests/*.sh
-          export WQFILES_FINAL_IPA="$repo_root/WQFiles.ipa"
-          export WQ_SKIP_PREFLIGHT=0
-          bash ./build.sh
-          test -s "$WQFILES_FINAL_IPA"
+          STAGE=$(mktemp -d "$CM_BUILD_DIR/stage.XXXXXXXX")
+          trap 'rm -rf "$STAGE"' EXIT
+          mkdir -p "$STAGE/Payload" "$CM_BUILD_DIR/ipa"
+          cp -R "$APP_PATH" "$STAGE/Payload/"
+          cd "$STAGE"
+          zip -9qry fresh.ipa Payload -x '*/.DS_Store' '*/._*' '*/__MACOSX/*'
+          unzip -tq fresh.ipa
+          mv -f fresh.ipa "$CM_BUILD_DIR/3105-unsigned.ipa"
     artifacts:
-      - WQFiles.ipa
+      - 3105-unsigned.ipa
+      - "**/build/*.log"
