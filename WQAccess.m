@@ -12,6 +12,7 @@
 //  - /var/containers/Shared/SystemGroup itself gets no token; its children do.
 //
 
+#import "WQDurableIO.h"
 #import "WQAccess.h"
 #import "WQScanJournal.h"
 #import "WQCore.h"
@@ -2736,24 +2737,11 @@ static int wq_test_fullfsync_errno = 0;
 // On failure *outError holds the sync's own errno.
 static BOOL wq_full_sync(int fd, int *outError)
 {
-    // A signal can interrupt the call; retry so a sync isn't reported as a
-    // failed write just because a handler ran.
-    int rc;
-    do { rc = fcntl(fd, F_FULLFSYNC); } while (rc != 0 && errno == EINTR);
-    int err = rc == 0 ? 0 : errno;
+    int injected = 0;
 #ifdef WQ_ACCESS_TESTING
-    if (rc == 0 && wq_test_fullfsync_errno) { rc = -1; err = wq_test_fullfsync_errno; }
+    injected = wq_test_fullfsync_errno;
 #endif
-    if (rc == 0) return YES;
-    // Only a filesystem that can't do it falls back to fsync; a real error
-    // (EIO, ENOSPC) is a failed sync, not something a weaker sync may hide.
-    if (err != ENOTSUP && err != ENOTTY && err != EINVAL) {
-        if (outError) *outError = err;
-        return NO;
-    }
-    int frc;
-    do { frc = fsync(fd); } while (frc != 0 && errno == EINTR);
-    if (frc == 0) return YES;
+    if (WQDurableSync(fd, injected) == 0) return YES;
     if (outError) *outError = errno ?: EIO;
     return NO;
 }
@@ -2782,15 +2770,7 @@ BOOL wq_write_data_durably_published(NSData *data, NSString *path, BOOL *publish
                                                           path.lastPathComponent, NSUUID.UUID.UUIDString]];
     int fd = open(temp.fileSystemRepresentation, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (fd < 0) { if (errorText) *errorText = wq_errno(errno); return NO; }
-    const uint8_t *bytes = data.bytes;
-    size_t left = data.length;
-    BOOL ok = YES;
-    while (ok && left) {
-        ssize_t n = write(fd, bytes, left);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { ok = NO; break; }
-        bytes += n; left -= (size_t)n;
-    }
+    BOOL ok = WQDurableWriteAll(fd, data.bytes, data.length) == 0;
     int err = ok ? 0 : errno;
     int syncError = 0;
     BOOL synced = ok && wq_full_sync(fd, &syncError);

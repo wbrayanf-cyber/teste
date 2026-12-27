@@ -3,17 +3,14 @@
 #import "WQLocalization.h"
 #import "WQTheme.h"
 #import "WQUI.h"
+#import "WQApps.h"
+#import "WQAppsImportSupport.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString *const WQPatchesChanged = @"WQLocalPatchesChanged";
 
-static dispatch_queue_t patchQueue(void)
-{
-    static dispatch_queue_t queue;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ queue = dispatch_queue_create("wq.local-patches", DISPATCH_QUEUE_SERIAL); });
-    return queue;
-}
+// Apps imports/restores and Patches now serialize through the same I/O queue.
+static dispatch_queue_t patchQueue(void) { return wq_io(); }
 
 static WQPatchStore *patchStore(void)
 {
@@ -36,6 +33,77 @@ static WQPatchStore *patchStore(void)
     return store;
 }
 
+// Reuse the Apps inventory without triggering its container scan. A selected
+// app is a label/identity only; the Files picker supplies the folder grant.
+@interface WQPatchAppPicker : UITableViewController <UISearchResultsUpdating>
+@property (nonatomic, copy) void (^selected)(NSDictionary *);
+@property (nonatomic, copy) void (^cancelled)(void);
+@end
+@implementation WQPatchAppPicker {
+    NSArray<NSDictionary *> *_allApps;
+    NSArray<NSDictionary *> *_visibleApps;
+}
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.title = WQLocalized(@"Select application");
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
+    _allApps = wq_patch_app_choices();
+    _visibleApps = _allApps;
+    UISearchController *search = [[UISearchController alloc] initWithSearchResultsController:nil];
+    search.obscuresBackgroundDuringPresentation = NO;
+    search.searchResultsUpdater = self;
+    self.navigationItem.searchController = search;
+    self.definesPresentationContext = YES;
+}
+- (void)cancel { if (self.cancelled) self.cancelled(); }
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController
+{
+    NSString *query = searchController.searchBar.text ?: @"";
+    _visibleApps = !query.length ? _allApps : [_allApps filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *app, __unused NSDictionary *bindings) {
+        return [app[@"appName"] localizedCaseInsensitiveContainsString:query] || [app[@"appID"] localizedCaseInsensitiveContainsString:query];
+    }]];
+    [self.tableView reloadData];
+}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { (void)tableView; return 2; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { (void)tableView; return section == 0 ? (NSInteger)_visibleApps.count : 1; }
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
+{
+    (void)tableView;
+    return section == 0 && !_allApps.count ? WQLocalized(@"Open Apps and load its list, or enter the application name manually.") : nil;
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    (void)tableView;
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    if (indexPath.section == 0) {
+        NSDictionary *app = _visibleApps[(NSUInteger)indexPath.row];
+        cell.textLabel.text = app[@"appName"];
+        cell.detailTextLabel.text = app[@"appID"];
+    } else cell.textLabel.text = WQLocalized(@"Enter application name");
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 0) {
+        NSDictionary *app = _visibleApps[(NSUInteger)indexPath.row];
+        if (self.selected) self.selected(app);
+        return;
+    }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WQLocalized(@"Enter application name") message:nil preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) { field.placeholder = WQLocalized(@"Application name"); }];
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Continue") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSString *name = [weakAlert.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (name.length && self.selected) self.selected(@{@"appName": name, @"appID": @""});
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+@end
+
 @interface WQPatchesViewController () <UIDocumentPickerDelegate>
 @end
 
@@ -45,10 +113,45 @@ static WQPatchStore *patchStore(void)
     BOOL _loadFailed;
     BOOL _creatingPackage;
     BOOL _choosingPatch;
+    BOOL _choosingFolder;
+    BOOL _sourcePackage;
+    NSURL *_sourceURL;
+    NSDictionary *_selectedApp;
+    NSString *_defaultDestination;
+    NSString *_reauthorizingID;
+    NSDictionary *_initialApp;
+    BOOL _didAppear;
     UIBarButtonItem *_add;
 }
 
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
+
+- (instancetype)initCreatingPatchForAppName:(NSString *)appName bundleID:(NSString *)bundleID
+{
+    if ((self = [self init])) _initialApp = @{@"appName": appName ?: bundleID ?: @"", @"appID": bundleID ?: @""};
+    return self;
+}
+
+- (void)beginInitialImportIfReady
+{
+    if (!_initialApp || !_didAppear || _busy || _loadFailed || _choosingPatch || self.presentedViewController) return;
+    _selectedApp = _initialApp;
+    _initialApp = nil;
+    [self pickPatchFileForPackage:NO];
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    _didAppear = YES;
+    [self beginInitialImportIfReady];
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    _didAppear = NO;
+}
 
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
 
@@ -60,7 +163,7 @@ static WQPatchStore *patchStore(void)
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     _entries = @[];
     __weak typeof(self) weakSelf = self;
-    UIAction *importAction = [UIAction actionWithTitle:WQLocalized(@"Import file or package")
+    UIAction *importAction = [UIAction actionWithTitle:WQLocalized(@"Create patch / import package")
         image:[UIImage systemImageNamed:@"square.and.arrow.down"] identifier:nil
         handler:^(__unused UIAction *action) { [weakSelf pickPatchFileForPackage:NO]; }];
     UIAction *createAction = [UIAction actionWithTitle:WQLocalized(@"Create patch package")
@@ -91,7 +194,7 @@ static WQPatchStore *patchStore(void)
 - (void)setBusy:(BOOL)busy
 {
     _busy = busy;
-    _add.enabled = !busy && !_loadFailed;
+    _add.enabled = !busy && !_loadFailed && !_choosingPatch;
     self.tableView.allowsSelection = !busy;
     [self.tableView reloadData];
 }
@@ -103,6 +206,7 @@ static WQPatchStore *patchStore(void)
     [self.refreshControl endRefreshing];
     [self setBusy:NO];
     [self showError:error];
+    [self beginInitialImportIfReady];
 }
 
 - (void)patchesChanged:(NSNotification *)notification
@@ -124,7 +228,7 @@ static WQPatchStore *patchStore(void)
 
 - (void)mutate:(BOOL (^)(WQPatchStore *, NSError **))operation
 {
-    if (_busy || _loadFailed) return;
+    if (_busy || _loadFailed || _choosingPatch) return;
     [self setBusy:YES];
     dispatch_async(patchQueue(), ^{
         NSError *error = nil;
@@ -144,6 +248,7 @@ static WQPatchStore *patchStore(void)
 {
     if (_busy || _loadFailed || _choosingPatch) return;
     _choosingPatch = YES;
+    _add.enabled = NO;
     _creatingPackage = create;
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
         initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
@@ -194,9 +299,15 @@ static WQPatchStore *patchStore(void)
         BOOL ok = [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:NO
                                                             attributes:@{NSFilePosixPermissions: @0700} error:&error];
         if (ok) {
-            BOOL scoped = [url startAccessingSecurityScopedResource];
-            ok = [store createPackageFromFile:url.path destination:destination toPath:output error:&error];
-            if (scoped) [url stopAccessingSecurityScopedResource];
+            __block BOOL created = NO;
+            __block NSError *operationError = nil;
+            BOOL coordinated = WQAppsCoordinatePickedImport(url, &error, ^(NSURL *readURL) {
+                NSError *localError = nil;
+                created = [store createPackageFromFile:readURL.path destination:destination toPath:output error:&localError];
+                operationError = localError;
+            });
+            ok = coordinated && created;
+            if (operationError) error = operationError;
         }
         if (!ok) [NSFileManager.defaultManager removeItemAtPath:folder error:NULL];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -206,21 +317,107 @@ static WQPatchStore *patchStore(void)
     });
 }
 
+- (void)resetCreation
+{
+    _creatingPackage = NO;
+    _choosingFolder = NO;
+    _choosingPatch = NO;
+    _sourcePackage = NO;
+    _sourceURL = nil;
+    _selectedApp = nil;
+    _defaultDestination = nil;
+    _reauthorizingID = nil;
+    _add.enabled = !_busy && !_loadFailed;
+}
+
+- (void)pickAuthorizedFolder
+{
+    _choosingFolder = YES;
+    if (!wq_present_folder_picker(self, self, NO)) { [self resetCreation]; [self refresh]; }
+}
+
+- (void)pickApplication
+{
+    WQPatchAppPicker *picker = [[WQPatchAppPicker alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:picker];
+    nav.modalPresentationStyle = UIModalPresentationFormSheet;
+    nav.modalInPresentation = YES;
+    __weak typeof(self) weakSelf = self;
+    picker.cancelled = ^{
+        [weakSelf dismissViewControllerAnimated:YES completion:^{ [weakSelf resetCreation]; [weakSelf refresh]; }];
+    };
+    picker.selected = ^(NSDictionary *app) {
+        WQPatchesViewController *owner = weakSelf;
+        if (!owner) return;
+        owner->_selectedApp = [app copy];
+        [owner dismissViewControllerAnimated:YES completion:^{ [owner pickAuthorizedFolder]; }];
+    };
+    [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)promptForDestinationInFolder:(NSURL *)folder
+{
+    NSURL *source = _sourceURL;
+    NSDictionary *app = _selectedApp;
+    BOOL package = _sourcePackage;
+    if (!source || !app || !folder) { [self resetCreation]; [self refresh]; return; }
+    NSString *message = [NSString stringWithFormat:@"%@\n%@\n\n%@", app[@"appName"], folder.path,
+        WQLocalized(@"Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist.")];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WQLocalized(@"Patch destination") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.text = self->_defaultDestination;
+        field.placeholder = @"folder/file.ext";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
+        [self resetCreation]; [self refresh];
+    }]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSString *destination = weakAlert.textFields.firstObject.text ?: @"";
+        [self resetCreation];
+        [self mutate:^BOOL(WQPatchStore *store, NSError **error) {
+            return [store importAuthorizedFile:source package:package appName:app[@"appName"] appID:app[@"appID"] directory:folder destination:destination error:error];
+        }];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)handlePickedURL:(NSURL *)url creatingPackage:(BOOL)create
 {
-    if (!_busy && !_loadFailed && !create && [url.pathExtension.lowercaseString isEqual:@"wqpatch"]) {
-        _choosingPatch = NO;
-        [self mutate:^BOOL(WQPatchStore *store, NSError **error) {
-            BOOL scoped = [url startAccessingSecurityScopedResource];
-            BOOL ok = [store importPackage:url.path error:error];
-            if (scoped) [url stopAccessingSecurityScopedResource];
-            return ok;
-        }];
+    if (_busy || _loadFailed) { [self resetCreation]; return; }
+    if (!create) {
+        _sourceURL = url;
+        _sourcePackage = [url.pathExtension.lowercaseString isEqual:@"wqpatch"];
+        if (!_sourcePackage) {
+            _defaultDestination = url.lastPathComponent;
+            if (_selectedApp) [self pickAuthorizedFolder]; else [self pickApplication];
+            return;
+        }
+        dispatch_async(patchQueue(), ^{
+            NSError *error = nil;
+            __block NSDictionary *info = nil;
+            __block NSError *operationError = nil;
+            BOOL coordinated = WQAppsCoordinatePickedImport(url, &error, ^(NSURL *readURL) {
+                NSError *localError = nil;
+                info = [patchStore() packageInfo:readURL.path error:&localError];
+                operationError = localError;
+            });
+            if (!coordinated) info = nil;
+            if (operationError) error = operationError;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!info) { [self resetCreation]; [self showError:error]; return; }
+                self->_defaultDestination = info[@"destination"];
+                if (self->_selectedApp) [self pickAuthorizedFolder]; else [self pickApplication];
+            });
+        });
         return;
     }
-    if (_busy || _loadFailed) { _choosingPatch = NO; return; }
+    // The portable package exports data and a relative path, never a directory grant.
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:WQLocalized(@"Patch destination")
-        message:WQLocalized(@"Enter the relative file path inside Documents/PatchTargets, including its filename.")
+        message:WQLocalized(@"Enter a relative path for the package. The receiving device must select an authorized folder before applying it.")
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.text = url.lastPathComponent;
@@ -230,23 +427,13 @@ static WQPatchStore *patchStore(void)
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
-        self->_choosingPatch = NO;
-        [self refresh];
+        [self resetCreation]; [self refresh];
     }]];
     __weak UIAlertController *weakAlert = alert;
-    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(create ? @"Create" : @"Add") style:UIAlertActionStyleDefault handler:^(UIAlertAction *__unused action) {
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Create") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSString *destination = weakAlert.textFields.firstObject.text ?: @"";
-        self->_choosingPatch = NO;
-        if (create) {
-            [self createPackageWithURL:url destination:destination];
-        } else {
-            [self mutate:^BOOL(WQPatchStore *store, NSError **error) {
-                BOOL scoped = [url startAccessingSecurityScopedResource];
-                BOOL ok = [store importFile:url.path destination:destination error:error];
-                if (scoped) [url stopAccessingSecurityScopedResource];
-                return ok;
-            }];
-        }
+        [self resetCreation];
+        [self createPackageWithURL:url destination:destination];
     }]];
     [self presentViewController:alert animated:YES completion:nil];
 }
@@ -254,25 +441,30 @@ static WQPatchStore *patchStore(void)
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls
 {
     NSURL *url = urls.firstObject;
+    BOOL folder = _choosingFolder;
     BOOL create = _creatingPackage;
+    _choosingFolder = NO;
     _creatingPackage = NO;
-    if (!url) { _choosingPatch = NO; [self refresh]; return; }
-    void (^finish)(void) = ^{ [self handlePickedURL:url creatingPackage:create]; };
-    // Present the destination prompt only after the picker is off screen.
+    if (!url) { [self resetCreation]; [self refresh]; return; }
+    void (^finish)(void) = ^{
+        if (folder && self->_reauthorizingID) {
+            NSString *identifier = self->_reauthorizingID;
+            [self resetCreation];
+            [self mutate:^BOOL(WQPatchStore *store, NSError **error) { return [store reauthorize:identifier directory:url error:error]; }];
+        } else if (folder) [self promptForDestinationInFolder:url];
+        else [self handlePickedURL:url creatingPackage:create];
+    };
     if (controller.presentingViewController && !controller.isBeingDismissed) {
         [controller dismissViewControllerAnimated:YES completion:finish];
     } else if (controller.transitionCoordinator) {
         [controller.transitionCoordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) { finish(); }];
-    } else {
-        dispatch_async(dispatch_get_main_queue(), finish);
-    }
+    } else dispatch_async(dispatch_get_main_queue(), finish);
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller
 {
     (void)controller;
-    _creatingPackage = NO;
-    _choosingPatch = NO;
+    [self resetCreation];
     [self refresh];
 }
 
@@ -289,7 +481,7 @@ static WQPatchStore *patchStore(void)
     (void)tableView; (void)section;
     if (_loadFailed) return WQLocalized(@"Patch storage could not be loaded. Pull down to retry.");
     if (!_entries.count) return WQLocalized(@"No patches yet. Tap + to import or create a package.");
-    return WQLocalized(@"Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file.");
+    return WQLocalized(@"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -308,7 +500,8 @@ static WQPatchStore *patchStore(void)
     cell.textLabel.adjustsFontForContentSizeCategory = YES;
     cell.textLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
     NSString *status = WQLocalized(pending ? @"Recovery needed" : active ? @"Patch active" : @"Patch inactive");
-    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@\n%@", status, entry[@"destination"]];
+    NSString *appLabel = entry[@"appName"] ?: WQLocalized(@"Legacy local patch");
+    cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · %@\n%@", status, appLabel, entry[@"resolvedDestination"] ?: entry[@"destination"]];
     cell.detailTextLabel.numberOfLines = 3;
     cell.detailTextLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleCaption1];
     cell.detailTextLabel.adjustsFontForContentSizeCategory = YES;
@@ -318,7 +511,7 @@ static WQPatchStore *patchStore(void)
     config.baseForegroundColor = pending ? UIColor.systemOrangeColor : active ? UIColor.systemRedColor : wq_theme_accent();
     config.buttonSize = UIButtonConfigurationSizeSmall;
     UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
-    button.enabled = !_busy;
+    button.enabled = !_busy && !_choosingPatch;
     __weak typeof(self) weakSelf = self;
     [button addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         [weakSelf mutate:^BOOL(WQPatchStore *store, NSError **error) {
@@ -330,11 +523,32 @@ static WQPatchStore *patchStore(void)
     return cell;
 }
 
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView leadingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    (void)tableView;
+    NSDictionary *entry = _entries[(NSUInteger)indexPath.row];
+    if (_busy || _choosingPatch || ![entry[@"pathVersion"] isEqual:@3]) return nil;
+    __weak typeof(self) weakSelf = self;
+    UIContextualAction *authorize = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:WQLocalized(@"Authorize folder again") handler:^(__unused UIContextualAction *action, __unused UIView *view, void (^completion)(BOOL)) {
+        completion(YES);
+        WQPatchesViewController *owner = weakSelf;
+        if (!owner || owner->_busy || owner->_choosingPatch) return;
+        owner->_choosingPatch = YES;
+        owner->_add.enabled = NO;
+        owner->_reauthorizingID = entry[@"id"];
+        [owner pickAuthorizedFolder];
+    }];
+    UISwipeActionsConfiguration *config = [UISwipeActionsConfiguration configurationWithActions:@[authorize]];
+    config.performsFirstActionWithFullSwipe = NO;
+    return config;
+}
+
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
 {
     (void)tableView;
     NSDictionary *entry = _entries[(NSUInteger)indexPath.row];
-    if (_busy || !wq_deleting_allowed() || ![entry[@"state"] isEqual:@"inactive"]) return nil;
+    if (_busy || _choosingPatch || !wq_deleting_allowed() || ![entry[@"state"] isEqual:@"inactive"]) return nil;
     __weak typeof(self) weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
         title:WQLocalized(@"Delete") handler:^(__unused UIContextualAction *action, __unused UIView *view, void (^completion)(BOOL)) {

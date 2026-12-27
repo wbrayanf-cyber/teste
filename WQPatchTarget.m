@@ -5,6 +5,7 @@
 #endif
 #define _POSIX_C_SOURCE 200809L
 #include "WQPatchTarget.h"
+#include "WQDurableIO.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -26,15 +27,70 @@ static bool validName(const char *name, size_t n)
     return true;
 }
 
-bool WQPatchRelativePath(const char *path)
+static bool validPath(const char *path, size_t limit)
 {
-    if (!path || !*path || strlen(path) > 1024) return false;
+    if (!path || !*path || strlen(path) > limit) return false;
     for (const char *part = path;;) {
         const char *end = strchr(part, '/');
         if (!validName(part, end ? (size_t)(end - part) : strlen(part))) return false;
         if (!end) return true;
         part = end + 1;
     }
+}
+
+bool WQPatchRelativePath(const char *path)
+{
+    return validPath(path, 1024);
+}
+
+static bool componentIs(const char *part, size_t n, const char *value)
+{
+    return n == strlen(value) && !strncasecmp(part, value, n);
+}
+
+// Direct Documents paths cannot name app-owned backup/library/inspector or
+// hidden management data. A conservative ASCII first component also avoids
+// Unicode case-fold aliases of those reserved directory names. Paths inside
+// the isolated PatchTargets directory retain their original name rules.
+static bool allowedDocumentPath(const char *relative)
+{
+    if (!relative || !*relative) return false;
+    const char *end = strchr(relative, '/');
+    size_t n = end ? (size_t)(end - relative) : strlen(relative);
+    if (componentIs(relative, n, "PatchTargets")) return end && end[1];
+    if (!n || relative[0] == '.' || (n >= 2 && !strncasecmp(relative, "wq", 2))) return false;
+    const char *reserved[] = {"Backups", "AppBackups", "Inspectors", "Inbox", "RecentlyDeleted"};
+    for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++)
+        if (componentIs(relative, n, reserved[i])) return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)relative[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-' || c == ' ')) return false;
+    }
+    return true;
+}
+
+bool WQPatchResolvePath(const char *path, bool legacy, char resolved[WQ_PATCH_RESOLVED_PATH_SIZE])
+{
+    if (!resolved) return false;
+    resolved[0] = 0;
+    if (!WQPatchRelativePath(path)) return false;
+    const char *relative = path;
+    const char *prefix = "Documents/PatchTargets/";
+    if (!legacy && !strncasecmp(path, "Documents/", 10)) {
+        relative = path + 10;
+        if (!allowedDocumentPath(relative)) return false;
+        prefix = "Documents/";
+        // Canonicalize the isolated root spelling on case-sensitive volumes.
+        if (!strncasecmp(relative, "PatchTargets/", 13)) {
+            prefix = "Documents/PatchTargets/";
+            relative += 13;
+        }
+    } else if (!legacy && !strcasecmp(path, "Documents")) {
+        return false; // the Documents directory is not a file target
+    }
+    int written = snprintf(resolved, WQ_PATCH_RESOLVED_PATH_SIZE, "%s%s", prefix, relative);
+    return written > 0 && (size_t)written < WQ_PATCH_RESOLVED_PATH_SIZE;
 }
 
 static int childDirectory(int parent, const char *name, bool create)
@@ -47,17 +103,10 @@ static int childDirectory(int parent, const char *name, bool create)
     return fd;
 }
 
-int WQPatchOpenParent(const char *home, const char *path, bool create,
-                      char name[WQ_PATCH_NAME_SIZE])
+int WQPatchOpenAuthorizedParent(int root, const char *path, char name[WQ_PATCH_NAME_SIZE])
 {
     if (!WQPatchRelativePath(path)) { errno = EINVAL; return -1; }
-    int parent = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (parent < 0) return -1;
-    int next = childDirectory(parent, "Documents", create);
-    close(parent);
-    if (next < 0) return -1;
-    parent = childDirectory(next, "PatchTargets", create);
-    close(next);
+    int parent = fcntl(root, F_DUPFD_CLOEXEC, 0);
     if (parent < 0) return -1;
     for (const char *part = path;;) {
         const char *end = strchr(part, '/');
@@ -65,12 +114,55 @@ int WQPatchOpenParent(const char *home, const char *path, bool create,
         memcpy(name, part, n);
         name[n] = 0;
         if (!end) return parent;
-        next = childDirectory(parent, name, create);
+        int next = childDirectory(parent, name, false);
+        int code = errno;
         close(parent);
-        if (next < 0) return -1;
+        if (next < 0) { errno = code; return -1; }
         parent = next;
         part = end + 1;
     }
+}
+
+int WQPatchCheckWritable(int parent, const char *name, bool missing)
+{
+    if (!name || !validName(name, strlen(name))) { errno = EINVAL; return -1; }
+    if (faccessat(parent, ".", W_OK | X_OK, 0) < 0) return -1;
+    if (!missing && faccessat(parent, name, W_OK, 0) < 0) return -1;
+    return 0;
+}
+
+int WQPatchOpenResolvedParent(const char *home, const char *resolved, bool create,
+                              char name[WQ_PATCH_NAME_SIZE])
+{
+    if (!validPath(resolved, WQ_PATCH_RESOLVED_PATH_SIZE - 1) ||
+        strncmp(resolved, "Documents/", 10) || !allowedDocumentPath(resolved + 10)) {
+        errno = EINVAL; return -1;
+    }
+    // Only the trusted own-app home is opened. Every subsequent component is
+    // traversed by descriptor without symlinks; no external grants are used.
+    int parent = open(home, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parent < 0) return -1;
+    for (const char *part = resolved;;) {
+        const char *end = strchr(part, '/');
+        size_t n = end ? (size_t)(end - part) : strlen(part);
+        memcpy(name, part, n);
+        name[n] = 0;
+        if (!end) return parent;
+        int next = childDirectory(parent, name, create);
+        int code = errno;
+        close(parent);
+        if (next < 0) { errno = code; return -1; }
+        parent = next;
+        part = end + 1;
+    }
+}
+
+int WQPatchOpenParent(const char *home, const char *path, bool create,
+                      char name[WQ_PATCH_NAME_SIZE])
+{
+    char resolved[WQ_PATCH_RESOLVED_PATH_SIZE];
+    if (!WQPatchResolvePath(path, true, resolved)) { errno = EINVAL; return -1; }
+    return WQPatchOpenResolvedParent(home, resolved, create, name);
 }
 
 int WQPatchRead(int parent, const char *name, void **data, size_t *size, mode_t *mode)
@@ -126,11 +218,12 @@ int WQPatchCommit(int parent, const char *name, bool expectedMissing,
     if (expectedSize > WQ_PATCH_MAX_BYTES || replacementSize > WQ_PATCH_MAX_BYTES ||
         (expectedSize && !expected) || (replacementSize && !replacement) ||
         (remove && expectedMissing)) { errno = EINVAL; return -1; }
-    if (matches(parent, name, expectedMissing, expected, expectedSize) < 0) return -1;
+    if (matches(parent, name, expectedMissing, expected, expectedSize) < 0 ||
+        WQPatchCheckWritable(parent, name, expectedMissing) < 0) return -1;
     if (remove) {
         if (unlinkat(parent, name, 0) < 0) return -1;
         (void)fsync(parent);
-        return 0;
+        return matches(parent, name, true, NULL, 0);
     }
     char tmp[WQ_PATCH_NAME_SIZE];
     int fd = -1;
@@ -140,18 +233,12 @@ int WQPatchCommit(int parent, const char *name, bool expectedMissing,
         if (fd >= 0 || errno != EEXIST) break;
     }
     if (fd < 0) return -1;
-    size_t done = 0;
-    int err = 0;
-    while (done < replacementSize) {
-        ssize_t n = write(fd, (const unsigned char *)replacement + done, replacementSize - done);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { err = n < 0 ? errno : EIO; break; }
-        done += (size_t)n;
-    }
+    int err = WQDurableWriteAll(fd, replacement, replacementSize) < 0 ? errno : 0;
     if (!err && fchmod(fd, mode & 0777) < 0) err = errno;
-    if (!err && fsync(fd) < 0) err = errno;
+    if (!err && WQDurableSync(fd, 0) < 0) err = errno;
     if (close(fd) < 0 && !err) err = errno;
-    if (!err && matches(parent, name, expectedMissing, expected, expectedSize) < 0) err = errno;
+    if (!err && (matches(parent, name, expectedMissing, expected, expectedSize) < 0 ||
+                 WQPatchCheckWritable(parent, name, expectedMissing) < 0)) err = errno;
     if (!err) {
         // A new file must not clobber a file that appeared after the check.
         if (expectedMissing) {
@@ -166,5 +253,5 @@ int WQPatchCommit(int parent, const char *name, bool expectedMissing,
     }
     if (err) { (void)unlinkat(parent, tmp, 0); errno = err; return -1; }
     (void)fsync(parent);
-    return 0;
+    return matches(parent, name, false, replacement, replacementSize);
 }

@@ -5,6 +5,8 @@
 //
 
 #import "WQApps.h"
+#import "WQAppsImportSupport.h"
+#import "WQPatches.h"
 #import "WQShortcuts.h"
 #import "WQDir.h"
 #import "WQUI.h"
@@ -46,6 +48,23 @@
 @end
 @implementation WQAppItem
 @end
+
+NSArray<NSDictionary<NSString *, NSString *> *> *wq_patch_app_choices(void)
+{
+    NSDictionary *snapshot = [WQScanTask taskNamed:@"apps"].result;
+    NSArray *rows = [snapshot[@"rows"] isKindOfClass:NSArray.class] ? snapshot[@"rows"] : @[];
+    NSMutableDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *choices = [NSMutableDictionary new];
+    for (id value in rows) {
+        if (![value isKindOfClass:NSDictionary.class]) continue;
+        NSString *bid = value[@"bundleID"], *name = value[@"name"];
+        if (![bid isKindOfClass:NSString.class] || !WQAppsSupportBundleIDValid(bid)) continue;
+        if (![name isKindOfClass:NSString.class] || !name.length) name = bid;
+        choices[bid] = @{@"appID": bid, @"appName": name};
+    }
+    return [choices.allValues sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"appName"] localizedStandardCompare:b[@"appName"]];
+    }];
+}
 
 #pragma mark - Choose Icon
 
@@ -2693,6 +2712,12 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
     [ask addAction:wq_alert_action(@"Folder", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
         [self presentImportPickerFor:app folder:YES];
     })];
+    if (!app.isGroup) {
+        [ask addAction:wq_alert_action(@"Import as Patch…", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
+            WQPatchesViewController *patches = [[WQPatchesViewController alloc] initCreatingPatchForAppName:app.name bundleID:app.bundleID];
+            [self.navigationController pushViewController:patches animated:YES];
+        })];
+    }
     [ask addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, nil)];
     ask.popoverPresentationController.sourceView = source ?: self.view;
     ask.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
@@ -2759,7 +2784,6 @@ static void wq_import_discard_copy(NSURL *url)
     NSString *bundleID = app.bundleID;
     BOOL group = app.isGroup;
     dispatch_async(wq_io(), ^{
-        BOOL scoped = [url startAccessingSecurityScopedResource];
         __block NSString *error = nil, *dest = nil;
         __block NSArray<NSString *> *declared = @[];
         __block NSArray *ignored = @[], *adbkGroups = @[];
@@ -2770,8 +2794,7 @@ static void wq_import_discard_copy(NSURL *url)
         NSFileManager *fm = NSFileManager.defaultManager;
         NSError *coordinationError = nil;
         // Coordinated, so a folder in iCloud Drive is downloaded first.
-        [[NSFileCoordinator new] coordinateReadingItemAtURL:url options:NSFileCoordinatorReadingWithoutChanges
-                                                      error:&coordinationError byAccessor:^(NSURL *readURL) {
+        WQAppsCoordinatePickedImport(url, &coordinationError, ^(NSURL *readURL) {
             NSString *source = readURL.path;
             BOOL isDir = NO;
             [fm fileExistsAtPath:source isDirectory:&isDir];
@@ -2815,9 +2838,8 @@ static void wq_import_discard_copy(NSURL *url)
             extra[kWQBackupNameKey] = WQAppsSupportBackupName(wq_backup_manifest(root));   // a shared backup keeps its name (#139)
             dest = wq_make_backup_from(bundleID, group ? [root stringByAppendingPathComponent:kWQGroupBackupPart] : root,
                                        kBackupReasonImported, extra, nil, &error);
-        }];
+        });
         if (coordinationError && !error && !dest) error = coordinationError.localizedDescription;
-        if (scoped) [url stopAccessingSecurityScopedResource];
         [fm removeItemAtPath:work error:nil];
         if (dest || error || !declared.count) wq_import_discard_copy(url);   // otherwise the question below decides
         wq_log(@"import backup %@ from %@ (declares %@): %@%@", bundleID, url.lastPathComponent,

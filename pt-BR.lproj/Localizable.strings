@@ -1499,9 +1499,7 @@
 "Patches" = "Patches";
 "Patch operation failed" = "Falha na operação do patch";
 "Patch destination" = "Destino do patch";
-"Enter the relative file path inside Documents/PatchTargets, including its filename." = "Informe o caminho relativo dentro de Documents/PatchTargets, incluindo o nome do arquivo.";
 "Patch storage could not be loaded. Pull down to retry." = "Não foi possível carregar os patches. Puxe para baixo para tentar novamente.";
-"Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file." = "Os destinos ficam em Documents/PatchTargets. Ao desativar, o original é restaurado ou o arquivo novo é removido.";
 "Recovery needed" = "Recuperação pendente";
 "Patch active" = "Ativo";
 "Patch inactive" = "Inativo";
@@ -1513,7 +1511,6 @@
 "Patch storage is not a regular directory." = "O armazenamento de patches não é um diretório válido.";
 "Patch record is missing or invalid." = "Registro do patch ausente ou inválido.";
 "Destination changed outside Patches. Original backup was retained." = "O destino foi alterado fora dos patches. A cópia original foi preservada.";
-"Enter a relative destination file path without links or parent components." = "Informe um caminho de destino relativo, sem links ou componentes de diretórios superiores.";
 "A patch already uses this destination." = "Um patch já utiliza esse destino.";
 "Patch status changed. Please try again." = "O estado do patch mudou. Tente novamente.";
 "Deactivate the patch before deleting it." = "Desative o patch antes de excluí-lo.";
@@ -1522,3 +1519,23 @@
 "Patch actions" = "Ações de patch";
 "No patches yet. Tap + to import or create a package." = "Nenhum patch. Toque em + para importar ou criar um pacote.";
 "Invalid or oversized patch package." = "Pacote de patch inválido ou acima do limite de tamanho.";
+"Enter a file path in WQ itself, such as Documents/data/file.ext. Short paths use Documents/PatchTargets." = "Informe um caminho de arquivo no próprio WQ, como Documents/dados/arquivo.ext. Caminhos curtos usam Documents/PatchTargets.";
+"Only WQ’s own Documents folder is supported. Deactivating restores the original file or removes a newly created file." = "Apenas a pasta Documents do próprio WQ é aceita. Desativar restaura o original ou remove o arquivo recém-criado.";
+"Choose a valid file path in WQ's own Documents folder. Protected folders are not supported." = "Informe um caminho válido dentro de Documents do próprio WQ. Pastas protegidas não são aceitas.";
+
+/* Authorized patch folders */
+"Select application" = "Selecionar aplicativo";
+"Open Apps and load its list, or enter the application name manually." = "Abra Apps e carregue a lista ou informe o nome do aplicativo manualmente.";
+"Enter application name" = "Informar nome do aplicativo";
+"Application name" = "Nome do aplicativo";
+"Create patch / import package" = "Criar patch / importar pacote";
+"Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist." = "Confirme que esta é a pasta autorizada do aplicativo. Informe o caminho relativo, incluindo o nome do arquivo. A pasta de destino deve existir.";
+"Enter a relative path for the package. The receiving device must select an authorized folder before applying it." = "Informe um caminho relativo para o pacote. O dispositivo que receber o pacote deverá selecionar uma pasta autorizada antes de aplicá-lo.";
+"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file." = "Novos patches usam somente a pasta autorizada no app Arquivos. Desativar restaura o original ou remove o arquivo criado.";
+"Enter a valid relative file path." = "Informe um caminho de arquivo relativo válido.";
+"Select an external folder authorized by Files, not WQ's private storage." = "Selecione uma pasta externa autorizada pelo app Arquivos, não o armazenamento privado do WQ.";
+"Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed." = "O acesso à pasta está indisponível. Selecione uma pasta com permissão de gravação no app Arquivos. O backup não foi alterado.";
+"The authorized destination folder changed. The backup was retained." = "A pasta de destino autorizada foi alterada. O backup foi preservado.";
+"Legacy local patch" = "Patch local antigo";
+"Authorize folder again" = "Autorizar pasta novamente";
+"Import as Patch…" = "Importar como patch…";

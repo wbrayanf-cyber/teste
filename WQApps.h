@@ -16,6 +16,10 @@ BOOL wq_app_backup_can_be_named(NSString *_Nonnull path);
 // keeps its name. `done` runs on the main thread after a change.
 void wq_prompt_backup_name(UIViewController *_Nonnull host, NSString *_Nonnull backup, void (^_Nullable done)(void));
 
+// App identities from the existing Apps scan snapshot. Main thread only;
+// no scan, new permission request or container path is exposed to Patches.
+NSArray<NSDictionary<NSString *, NSString *> *> *_Nonnull wq_patch_app_choices(void);
+
 @interface WQAppsViewController : UITableViewController <UISearchResultsUpdating>
 // Opens Apps and, once the list is read, offers to restore this app's backup
 // (from the App Backups long-press menu).

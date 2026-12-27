@@ -116,7 +116,7 @@ compile_run WQPlistEditorSupportTests tests/WQPlistEditorSupportTests.m
 compile_run WQThemeNamingTests tests/WQThemeNamingTests.m
 compile_run WQWindowsTests WQWindows.m tests/WQWindowsTests.m
 compile_run WQPatchTargetTests WQPatchTarget.m tests/WQPatchTargetTests.m
-compile_run WQPatchStoreTests WQPatchTarget.m WQPatchPackage.m WQPatchStore.m WQLocalization.m tests/WQPatchStoreTests.m -lz
+compile_run WQPatchStoreTests -DWQ_PATCH_TESTING WQPatchTarget.m WQPatchPackage.m WQPatchStore.m WQLocalization.m tests/WQPatchStoreTests.m -lz
 compile_run WQPatchPackageTests WQPatchTarget.m WQPatchPackage.m tests/WQPatchPackageTests.m -lz
 compile_run WQHexViewerHelpersTests tests/WQHexViewerHelpersTests.m
 compile_run WQArchiveTests -DWQ_ARCHIVE_TESTING WQArchive.m WQLocalization.m tests/WQArchiveTests.m -lz

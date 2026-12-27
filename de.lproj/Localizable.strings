@@ -1495,9 +1495,7 @@
 "Patches" = "Patches";
 "Patch operation failed" = "Patch operation failed";
 "Patch destination" = "Patch destination";
-"Enter the relative file path inside Documents/PatchTargets, including its filename." = "Enter the relative file path inside Documents/PatchTargets, including its filename.";
 "Patch storage could not be loaded. Pull down to retry." = "Patch storage could not be loaded. Pull down to retry.";
-"Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file." = "Destinations are inside Documents/PatchTargets. Deactivating restores the original file or removes a newly created file.";
 "Recovery needed" = "Recovery needed";
 "Patch active" = "Patch active";
 "Patch inactive" = "Patch inactive";
@@ -1509,7 +1507,6 @@
 "Patch storage is not a regular directory." = "Patch storage is not a regular directory.";
 "Patch record is missing or invalid." = "Patch record is missing or invalid.";
 "Destination changed outside Patches. Original backup was retained." = "Destination changed outside Patches. Original backup was retained.";
-"Enter a relative destination file path without links or parent components." = "Enter a relative destination file path without links or parent components.";
 "A patch already uses this destination." = "A patch already uses this destination.";
 "Patch status changed. Please try again." = "Patch status changed. Please try again.";
 "Deactivate the patch before deleting it." = "Deactivate the patch before deleting it.";
@@ -1518,3 +1515,23 @@
 "Patch actions" = "Patch actions";
 "No patches yet. Tap + to import or create a package." = "No patches yet. Tap + to import or create a package.";
 "Invalid or oversized patch package." = "Invalid or oversized patch package.";
+"Enter a file path in WQ itself, such as Documents/data/file.ext. Short paths use Documents/PatchTargets." = "Enter a file path in WQ itself, such as Documents/data/file.ext. Short paths use Documents/PatchTargets.";
+"Only WQ’s own Documents folder is supported. Deactivating restores the original file or removes a newly created file." = "Only WQ’s own Documents folder is supported. Deactivating restores the original file or removes a newly created file.";
+"Choose a valid file path in WQ's own Documents folder. Protected folders are not supported." = "Choose a valid file path in WQ's own Documents folder. Protected folders are not supported.";
+
+/* Authorized patch folders */
+"Select application" = "Select application";
+"Open Apps and load its list, or enter the application name manually." = "Open Apps and load its list, or enter the application name manually.";
+"Enter application name" = "Enter application name";
+"Application name" = "Application name";
+"Create patch / import package" = "Create patch / import package";
+"Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist." = "Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist.";
+"Enter a relative path for the package. The receiving device must select an authorized folder before applying it." = "Enter a relative path for the package. The receiving device must select an authorized folder before applying it.";
+"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file." = "New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file.";
+"Enter a valid relative file path." = "Enter a valid relative file path.";
+"Select an external folder authorized by Files, not WQ's private storage." = "Select an external folder authorized by Files, not WQ's private storage.";
+"Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed." = "Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed.";
+"The authorized destination folder changed. The backup was retained." = "The authorized destination folder changed. The backup was retained.";
+"Legacy local patch" = "Legacy local patch";
+"Authorize folder again" = "Authorize folder again";
+"Import as Patch…" = "Import as Patch…";
