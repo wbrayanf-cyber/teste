@@ -16,6 +16,10 @@
 - (BOOL)importAuthorizedFile:(NSURL *)source package:(BOOL)package
                     appName:(NSString *)appName appID:(NSString *)appID
                   directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error;
+// Match a genuine saved folder grant to the exact app data destination.
+- (NSURL *)savedAuthorizationForAppID:(NSString *)appID dataRoot:(NSString *)dataRoot destination:(NSString *)destination;
+- (BOOL)importAppFile:(NSURL *)source package:(BOOL)package appName:(NSString *)appName appID:(NSString *)appID
+            dataRoot:(NSString *)dataRoot directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error;
 - (BOOL)createPackageFromFile:(NSString *)source destination:(NSString *)destination toPath:(NSString *)output error:(NSError **)error;
 - (BOOL)toggle:(NSString *)identifier expectedState:(NSString *)expectedState error:(NSError **)error;
 - (BOOL)reauthorize:(NSString *)identifier directory:(NSURL *)directory error:(NSError **)error;

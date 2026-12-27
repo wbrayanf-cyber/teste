@@ -75,6 +75,16 @@ int main(void)
         Check(![store importAuthorizedFile:[NSURL fileURLWithPath:source] package:NO appName:@"Example" appID:@"com.example.app"
             directory:[NSURL fileURLWithPath:home] destination:@"../outside.bin" error:NULL]);
         Check([store entries:NULL].count == 0);
+        // A displayed app path is not a grant. A different root, even
+        // with the same relative filename, must fail before publication.
+        NSString *appRoot = [home stringByAppendingPathComponent:@"fixture-app"];
+        NSURL *different = [NSURL fileURLWithPath:[home stringByAppendingPathComponent:@"fixture-app-other"]];
+        Check(![store importAppFile:[NSURL fileURLWithPath:source] package:NO appName:@"Example" appID:@"com.example.app"
+            dataRoot:appRoot directory:different destination:@"Documents/config.bin" error:NULL]);
+        Check(![store importAppFile:[NSURL fileURLWithPath:source] package:NO appName:@"Example" appID:@"com.example.app"
+            dataRoot:appRoot directory:[NSURL fileURLWithPath:appRoot] destination:@"Documents/config.bin" error:NULL]);
+        Check([store savedAuthorizationForAppID:@"com.example.app" dataRoot:appRoot destination:@"Documents/config.bin"] == nil);
+        Check([store entries:NULL].count == 0);
         // A self-contained package carries its payload and destination.
         NSString *package = [home stringByAppendingPathComponent:@"test.wqpatch"];
         Check(![store createPackageFromFile:source destination:@"../outside" toPath:package error:NULL]);

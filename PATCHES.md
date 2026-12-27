@@ -1,36 +1,40 @@
 # Patches — WQ Files 0.9.93
 
-## Nova integração com Apps
+## Mesmo diretório de dados mostrado por Apps
 
-Na aba **Apps**, toque no aplicativo → **Importar como backup… → Importar como patch…**. O WQFiles abre a aba Patches já com esse aplicativo selecionado, sem precisar procurar o aplicativo novamente. Escolha um arquivo ou pacote, selecione a pasta autorizada e confirme o caminho relativo. Também é possível começar diretamente pela aba Patches.
+Patches reaproveita o caminho real do **Data Folder** já exibido em **Apps** ou em **Início → Dados de apps**, sem iniciar outra enumeração. A identidade e o caminho de dados são metadados, não uma autorização de escrita. Aplicativos com caminhos conflitantes são excluídos da seleção até a lista ser atualizada, para não escolher outro contêiner por engano.
 
-Os dois fluxos usam a mesma fila serial `wq_io()`, o mesmo seletor nativo de pasta `wq_present_folder_picker`, a mesma função de leitura coordenada `WQAppsCoordinatePickedImport` e o mesmo núcleo de escrita e sincronização `WQDurableIO`. Os registros, o arquivo importado e o backup de segurança de Patches são gravados e verificados antes da alteração do destino. A rotina de restauração completa de Apps não é chamada para um patch de arquivo individual: ela pode substituir pastas inteiras, enquanto Patches deve tocar somente no arquivo escolhido. A seleção do app em Apps não substitui a autorização de escrita do iOS.
+1. Abra **Patches → + → Criar patch / importar pacote**.
+2. Selecione o aplicativo na lista. Se ainda não houver uma lista, carregue **Apps** ou **Dados de apps** primeiro.
+3. Informe a pasta relativa ao **Data Folder** mostrado na tela (por exemplo, `Documents/dados`). Deixe em branco para selecionar a raiz.
+4. Toque em **Importar arquivos** e selecione o arquivo ou pacote. Confirme o caminho relativo completo, incluindo o nome. Para pacotes, o caminho sugerido pode ser ajustado antes de salvar.
+5. Se já houver uma autorização válida salva por outro patch do mesmo app que abranja o arquivo, ela é reutilizada. Caso contrário, selecione a pasta exata no seletor **Arquivos**, se o iOS a disponibilizar para acesso autorizado. A pasta deve ser o Data Folder ou uma subpasta que contenha o arquivo. Não pode ser uma pasta de outro app, um ancestral do Data Folder, uma cópia nem um redirecionamento.
+6. **Ativar** verifica identidade, permissão e conteúdo, guarda uma cópia verificada do original e grava diretamente na pasta de destino autorizada. **Desativar** restaura o conteúdo original ou remove apenas o arquivo criado pelo patch.
 
-## Criar e aplicar um patch
+Também há um atalho **Criar patch nesta pasta** no menu do navegador de dados quando a pasta aberta pertence a um aplicativo da lista já carregada. Ele preenche o mesmo aplicativo e o caminho relativo mostrado pelo navegador. A entrada **Apps → Importar como backup… → Importar como patch…** continua disponível com o app preselecionado. Ambos usam a mesma validação da aba Patches.
 
-1. Abra **Patches** (no design clássico, em Ferramentas) e toque em **+ → Criar patch / importar pacote**.
-2. Selecione um arquivo comum de até 64 MiB ou um pacote `.wqpatch`.
-3. Selecione o aplicativo na lista reaproveitada da aba **Apps**. Se ainda não houver lista carregada, abra Apps para carregá-la ou informe o nome manualmente.
-4. No seletor nativo **Arquivos** do iOS, selecione a pasta de destino que o aplicativo disponibiliza com autorização de gravação. Não é feita uma cópia da pasta. A identidade da lista Apps serve para nomear o patch; a seleção da pasta no Arquivos é que concede acesso. Confirme que ela pertence ao aplicativo escolhido.
-5. Na configuração do destino, informe o caminho do arquivo **relativo à pasta selecionada**. Exemplo: selecionando a pasta `Documents/dados`, digite `config.bin`. A pasta pai precisa existir; não acrescente novamente o caminho da pasta selecionada. Toque em **Adicionar**.
-6. **Ativar** guarda o conteúdo e as permissões POSIX básicas do original, registra o estado e grava diretamente no destino autorizado. **Desativar** restaura esses dados ou remove somente o arquivo criado pelo patch se não havia original.
+A opção separada **Outra pasta autorizada** preserva a criação de patches genéricos em pastas fornecidas pelo Arquivos, sem associá-las ao Data Folder de um app instalado.
 
-A aba não solicita escapes de sandbox, não usa as rotas de concessão de acesso do WQAccess e não usa o nome do aplicativo para deduzir um caminho privado. O iOS e o provedor do Arquivos determinam quais pastas podem ser abertas e escritas. Se o aplicativo não expuser a pasta com autorização de escrita, o patch não pode ser aplicado. Não há redirecionamento para Documents/PatchTargets, nem tentativa alternativa no armazenamento do WQFiles. O conteúdo importado e o backup ficam privados no registro do patch para poder restaurar após reabrir o WQFiles.
+## Integração da importação
+
+O navegador de dados e Patches reutilizam o mesmo seletor de arquivos copiados (`WQFileImportPicker`). Apps e Patches reutilizam a fila serial `wq_io()`, leitura coordenada do item importado (`WQAppsCoordinatePickedImport`), seletor de pasta `wq_present_folder_picker` e primitivas de escrita durável `WQDurableIO`. O patch usa a sua própria transação de arquivo individual para garantir backup e restauração, sem chamar a restauração de um contêiner inteiro nem os mecanismos de acesso privilegiado do navegador. Não há redirecionamento para a pasta interna do WQFiles; somente o conteúdo preparado e a cópia original ficam no registro privado para recuperação.
+
+**Limite de autorização:** um caminho exibido no navegador não é, isoladamente, uma autorização concedida pelo sistema. A aba Patches requer uma autorização válida e verificável do iOS para o destino. Se não houver uma que abranja o Data Folder exato, ou se a gravação falhar, não aplica o patch. A disponibilidade de pastas privadas no seletor Arquivos depende do sistema e do aplicativo de destino.
 
 ## Permissão, restauração e segurança
 
-- Antes de criar o registro e de cada aplicação/restauração, valida-se a autorização, a pasta e sua identidade, o caminho relativo e a permissão de gravação. O acesso permanece aberto durante a operação coordenada pelo iOS. A escrita real pode falhar por restrições adicionais do provedor, espaço, segurança ou concorrência: o erro é mostrado e o backup é preservado conforme o estado do registro.
-- São rejeitados caminhos absolutos, componentes `..`, links simbólicos e hard links, destinos duplicados, arquivos não regulares e pastas não existentes. Não há criação automática de subpastas para novos patches.
-- O registro guarda um bookmark do seletor para o próximo uso. Se o iOS revogar a autorização, deslize para a direita sobre o patch e escolha **Autorizar pasta novamente**. Selecione exatamente a mesma pasta; se sua identidade mudou, o backup antigo não é aplicado nela e permanece preservado.
-- A substituição usa um arquivo temporário e renomeação atômica no mesmo diretório. O conteúdo e as permissões POSIX básicas são preservados na restauração; não é um backup completo de atributos estendidos, proprietário ou metadados específicos do provedor. Nem todo provedor do Arquivos oferece as operações POSIX necessárias. Evite alterar o destino simultaneamente em outro app.
-- Se um arquivo ativo for alterado fora de Patches, a restauração não sobrescreve silenciosamente essa alteração. Registros pendentes de uma operação interrompida podem ser recuperados se o conteúdo for reconhecido.
-- Deslize à esquerda para excluir apenas um patch inativo, respeitando a opção Permitir exclusão.
-- Registros antigos aparecem como **Patch local antigo**. Mantêm o destino original para permitir a restauração dos backups anteriores. Para usar a nova lógica, desative um registro antigo, remova-o e crie um novo com a pasta escolhida.
+- A autorização de escrita, a identidade das pastas e o caminho são validados na criação e em cada aplicação/restauração. O acesso permanece aberto durante a operação coordenada. Se a escrita real falhar por restrição do provedor, espaço, concorrência etc., o erro é mostrado e os dados de recuperação são preservados.
+- São rejeitados caminhos absolutos no campo relativo, componentes `..`, links simbólicos e hard links, destinos duplicados, arquivos não regulares e pastas não existentes. Não há criação automática de subpastas para novos patches.
+- Se o iOS revogar a autorização, deslize à direita sobre o patch e use **Autorizar pasta novamente**. Selecione exatamente a mesma pasta. Se sua identidade mudou, o backup antigo não é aplicado nela.
+- A substituição usa arquivo temporário e renomeação atômica no mesmo diretório. São preservados conteúdo e permissões POSIX básicas, não um backup completo de atributos estendidos, proprietário ou metadados específicos do provedor. Nem todo provedor do Arquivos oferece as operações POSIX necessárias. Evite alterar o destino simultaneamente.
+- Se um arquivo ativo for alterado fora de Patches, não é sobrescrito silenciosamente. Operações interrompidas são recuperadas quando o conteúdo é reconhecido.
+- Deslize à esquerda para excluir somente um patch inativo, respeitando Permitir exclusão.
+- Registros antigos continuam com seu destino original para possibilitar restauração. Para mudar o destino, desative o patch antigo, remova-o e crie um novo. Patches anteriormente criados usando outra pasta autorizada não são migrados automaticamente.
 
 ## Criar e compartilhar um pacote
 
-Use **+ → Criar pacote de patch** para exportar o arquivo e um caminho relativo para um `.wqpatch`. A autorização e o caminho absoluto do dispositivo não são exportados. Na importação, selecione o aplicativo e a pasta autorizada, revise o caminho sugerido e adicione o patch. O checksum detecta corrupção acidental, não autentica o autor. Um pacote não instala nem aplica nada por si só.
+Use **+ → Criar pacote de patch** para exportar o arquivo e um caminho relativo para um `.wqpatch`. A autorização e o caminho absoluto não são exportados. O checksum detecta corrupção acidental, não autentica o autor. O pacote não instala nem aplica nada por si só.
 
 ## Verificação
 
-A resolução por descritores, gravação/restauração, remoção de arquivo criado, permissões, rejeição de links e caminhos inválidos, formato do pacote e localização têm testes de regressão. A suíte completa do projeto e o build da IPA exigem macOS/Xcode. O fluxo de autorização de pasta e de reautorização precisa ser validado em um iPhone real com a pasta exposta pelo aplicativo de destino.
+Os testes cobrem o vínculo do destino exato, rejeição de pastas de outro app, caminhos absolutos ou inválidos, substituição, restauração, permissões, links, formato de pacote e integração da interface. Os testes portáteis e as verificações estáticas podem ser executados em Linux. A suíte completa, o build da IPA e a validação do seletor de autorização exigem macOS/Xcode e um iPhone.

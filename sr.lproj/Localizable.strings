@@ -1525,13 +1525,11 @@
 
 /* Authorized patch folders */
 "Select application" = "Select application";
-"Open Apps and load its list, or enter the application name manually." = "Open Apps and load its list, or enter the application name manually.";
 "Enter application name" = "Enter application name";
 "Application name" = "Application name";
 "Create patch / import package" = "Create patch / import package";
 "Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist." = "Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist.";
 "Enter a relative path for the package. The receiving device must select an authorized folder before applying it." = "Enter a relative path for the package. The receiving device must select an authorized folder before applying it.";
-"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file." = "New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file.";
 "Enter a valid relative file path." = "Enter a valid relative file path.";
 "Select an external folder authorized by Files, not WQ's private storage." = "Select an external folder authorized by Files, not WQ's private storage.";
 "Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed." = "Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed.";
@@ -1539,3 +1537,11 @@
 "Legacy local patch" = "Legacy local patch";
 "Authorize folder again" = "Authorize folder again";
 "Import as Patch…" = "Import as Patch…";
+"Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately." = "Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately.";
+"Other authorized folder" = "Other authorized folder";
+"Enter the destination folder relative to the app's Data Folder. Leave empty for its root." = "Enter the destination folder relative to the app's Data Folder. Leave empty for its root.";
+"Patch destination folder" = "Patch destination folder";
+"Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files." = "Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files.";
+"The authorized folder does not contain the exact app data destination." = "The authorized folder does not contain the exact app data destination.";
+"App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file." = "App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file.";
+"Create Patch Here" = "Create Patch Here";

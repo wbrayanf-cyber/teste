@@ -43,6 +43,30 @@ bool WQPatchRelativePath(const char *path)
     return validPath(path, 1024);
 }
 
+bool WQPatchRelativeUnderRoot(const char *appRoot, const char *destination,
+                              const char *authorizedRoot, char relative[WQ_PATCH_RESOLVED_PATH_SIZE])
+{
+    if (!relative) return false;
+    relative[0] = 0;
+    if (!appRoot || appRoot[0] != '/' || !validPath(appRoot + 1, 4096) ||
+        !authorizedRoot || authorizedRoot[0] != '/' || !validPath(authorizedRoot + 1, 4096) ||
+        !WQPatchRelativePath(destination)) return false;
+    size_t rootLength = strlen(appRoot), grantLength = strlen(authorizedRoot);
+    if (grantLength < rootLength || memcmp(authorizedRoot, appRoot, rootLength) ||
+        (grantLength > rootLength && authorizedRoot[rootLength] != '/')) return false;
+    const char *suffix = destination;
+    if (grantLength > rootLength) {
+        const char *grantSuffix = authorizedRoot + rootLength + 1;
+        size_t n = strlen(grantSuffix);
+        if (strlen(destination) <= n || memcmp(destination, grantSuffix, n) || destination[n] != '/') return false;
+        suffix = destination + n + 1;
+    }
+    size_t n = strlen(suffix);
+    if (!n || n >= WQ_PATCH_RESOLVED_PATH_SIZE) return false;
+    memcpy(relative, suffix, n + 1);
+    return true;
+}
+
 static bool componentIs(const char *part, size_t n, const char *value)
 {
     return n == strlen(value) && !strncasecmp(part, value, n);

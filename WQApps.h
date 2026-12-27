@@ -17,8 +17,11 @@ BOOL wq_app_backup_can_be_named(NSString *_Nonnull path);
 void wq_prompt_backup_name(UIViewController *_Nonnull host, NSString *_Nonnull backup, void (^_Nullable done)(void));
 
 // App identities from the existing Apps scan snapshot. Main thread only;
-// no scan, new permission request or container path is exposed to Patches.
+// Includes the actual data-folder path as metadata, not as a permission grant.
 NSArray<NSDictionary<NSString *, NSString *> *> *_Nonnull wq_patch_app_choices(void);
+// Home → Data of apps has the same visible identities. Reuse its already
+// displayed rows as well; never initiate a new enumeration for patches.
+void wq_patch_update_data_folder_choices(NSArray<NSDictionary *> *_Nonnull rows);
 
 @interface WQAppsViewController : UITableViewController <UISearchResultsUpdating>
 // Opens Apps and, once the list is read, offers to restore this app's backup

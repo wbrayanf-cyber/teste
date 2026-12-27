@@ -1525,13 +1525,11 @@
 
 /* Authorized patch folders */
 "Select application" = "选择应用";
-"Open Apps and load its list, or enter the application name manually." = "打开应用列表并加载，或手动输入应用名称。";
 "Enter application name" = "输入应用名称";
 "Application name" = "应用名称";
 "Create patch / import package" = "创建补丁 / 导入包";
 "Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist." = "确认这是应用的授权文件夹。输入包含文件名的相对路径。父文件夹必须已存在。";
 "Enter a relative path for the package. The receiving device must select an authorized folder before applying it." = "输入包的相对路径。接收设备应用前必须选择已授权的文件夹。";
-"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file." = "新补丁仅使用“文件”中授权的文件夹。停用会恢复原文件或移除新建文件。";
 "Enter a valid relative file path." = "输入有效的相对文件路径。";
 "Select an external folder authorized by Files, not WQ's private storage." = "选择“文件”授权的外部文件夹，而非 WQ 的私有存储。";
 "Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed." = "无法访问文件夹。请在“文件”中选择具有写入权限的文件夹。备份未更改。";
@@ -1539,3 +1537,11 @@
 "Legacy local patch" = "旧版本本地补丁";
 "Authorize folder again" = "重新授权文件夹";
 "Import as Patch…" = "导入为补丁…";
+"Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately." = "Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately.";
+"Other authorized folder" = "Other authorized folder";
+"Enter the destination folder relative to the app's Data Folder. Leave empty for its root." = "Enter the destination folder relative to the app's Data Folder. Leave empty for its root.";
+"Patch destination folder" = "Patch destination folder";
+"Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files." = "Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files.";
+"The authorized folder does not contain the exact app data destination." = "The authorized folder does not contain the exact app data destination.";
+"App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file." = "App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file.";
+"Create Patch Here" = "Create Patch Here";

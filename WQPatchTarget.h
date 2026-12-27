@@ -11,6 +11,10 @@
 #define WQ_PATCH_RESOLVED_PATH_SIZE 1050
 
 bool WQPatchRelativePath(const char *path);
+// A folder grant must be the selected data root or a descendant of it,
+// and must contain the *exact* requested file. No normalization/redirect.
+bool WQPatchRelativeUnderRoot(const char *appRoot, const char *destination,
+                              const char *authorizedRoot, char relative[WQ_PATCH_RESOLVED_PATH_SIZE]);
 // Resolves a user path to its exact location relative to the local app home.
 // legacy=true retains the previous PatchTargets prefix for existing journals.
 bool WQPatchResolvePath(const char *path, bool legacy, char resolved[WQ_PATCH_RESOLVED_PATH_SIZE]);

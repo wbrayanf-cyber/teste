@@ -5,6 +5,9 @@
 #import "WQUI.h"
 #import "WQApps.h"
 #import "WQAppsImportSupport.h"
+#import "WQFileImportPicker.h"
+#import "WQPatchTarget.h"
+#include <string.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString *const WQPatchesChanged = @"WQLocalPatchesChanged";
@@ -33,8 +36,8 @@ static WQPatchStore *patchStore(void)
     return store;
 }
 
-// Reuse the Apps inventory without triggering its container scan. A selected
-// app is a label/identity only; the Files picker supplies the folder grant.
+// Reuse the actual Data Folder paths shown by Apps. A path alone is not
+// permission; destination writes require a matching system folder grant.
 @interface WQPatchAppPicker : UITableViewController <UISearchResultsUpdating>
 @property (nonatomic, copy) void (^selected)(NSDictionary *);
 @property (nonatomic, copy) void (^cancelled)(void);
@@ -70,7 +73,7 @@ static WQPatchStore *patchStore(void)
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
 {
     (void)tableView;
-    return section == 0 && !_allApps.count ? WQLocalized(@"Open Apps and load its list, or enter the application name manually.") : nil;
+    return section == 0 && !_allApps.count ? WQLocalized(@"Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately.") : nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
@@ -81,7 +84,7 @@ static WQPatchStore *patchStore(void)
         NSDictionary *app = _visibleApps[(NSUInteger)indexPath.row];
         cell.textLabel.text = app[@"appName"];
         cell.detailTextLabel.text = app[@"appID"];
-    } else cell.textLabel.text = WQLocalized(@"Enter application name");
+    } else cell.textLabel.text = WQLocalized(@"Other authorized folder");
     return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
@@ -118,6 +121,8 @@ static WQPatchStore *patchStore(void)
     NSURL *_sourceURL;
     NSDictionary *_selectedApp;
     NSString *_defaultDestination;
+    NSString *_relativeFolder;
+    NSString *_pendingAppDestination;
     NSString *_reauthorizingID;
     NSDictionary *_initialApp;
     BOOL _didAppear;
@@ -127,8 +132,13 @@ static WQPatchStore *patchStore(void)
 - (instancetype)init { return [super initWithStyle:UITableViewStyleInsetGrouped]; }
 
 - (instancetype)initCreatingPatchForAppName:(NSString *)appName bundleID:(NSString *)bundleID
+                                   dataRoot:(NSString *)dataRoot relativeFolder:(NSString *)relativeFolder
 {
-    if ((self = [self init])) _initialApp = @{@"appName": appName ?: bundleID ?: @"", @"appID": bundleID ?: @""};
+    if ((self = [self init])) {
+        _initialApp = @{@"appName": appName ?: bundleID ?: @"", @"appID": bundleID ?: @"",
+                        @"dataRoot": dataRoot ?: @""};
+        _relativeFolder = [relativeFolder copy];
+    }
     return self;
 }
 
@@ -249,12 +259,55 @@ static WQPatchStore *patchStore(void)
     if (_busy || _loadFailed || _choosingPatch) return;
     _choosingPatch = YES;
     _add.enabled = NO;
+    if (create) [self presentPatchFilePicker:YES];
+    else if ([_selectedApp[@"dataRoot"] length]) [self promptAppFolder];
+    else [self pickApplication];
+}
+
+// Same copied-file picker as Data Folder → Import Files. For an app patch,
+// choose the real app and its folder first, then choose the incoming file.
+- (void)presentPatchFilePicker:(BOOL)create
+{
     _creatingPackage = create;
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
-    picker.allowsMultipleSelection = NO;
-    picker.delegate = self;
-    [self presentViewController:picker animated:YES completion:nil];
+    [self presentViewController:WQFileImportPicker(self, NO) animated:YES completion:nil];
+}
+
+// UIAlertController is still being dismissed when its action runs.
+- (void)afterCreationModal:(void (^)(void))next retries:(NSUInteger)retries
+{
+    if (!_choosingPatch) return;
+    if (!self.view.window || !retries) { [self resetCreation]; [self refresh]; return; }
+    if (!self.presentedViewController) { next(); return; }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [self afterCreationModal:next retries:retries - 1];
+    });
+}
+
+- (void)promptAppFolder
+{
+    NSString *root = _selectedApp[@"dataRoot"];
+    if (!root.length || ![_selectedApp[@"appID"] length]) {
+        [self resetCreation]; [self refresh]; return;
+    }
+    NSString *message = [NSString stringWithFormat:@"%@\n%@\n\n%@", _selectedApp[@"appName"], root,
+        WQLocalized(@"Enter the destination folder relative to the app's Data Folder. Leave empty for its root.")];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WQLocalized(@"Patch destination folder") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.text = self->_relativeFolder ?: @"Documents";
+        field.placeholder = @"Documents/folder";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
+        [self resetCreation]; [self refresh];
+    }]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Import Files") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        self->_relativeFolder = weakAlert.textFields.firstObject.text ?: @"";
+        [self afterCreationModal:^{ [self presentPatchFilePicker:NO]; } retries:30];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 // A new package is not installed or activated until it is imported.
@@ -326,6 +379,8 @@ static WQPatchStore *patchStore(void)
     _sourceURL = nil;
     _selectedApp = nil;
     _defaultDestination = nil;
+    _relativeFolder = nil;
+    _pendingAppDestination = nil;
     _reauthorizingID = nil;
     _add.enabled = !_busy && !_loadFailed;
 }
@@ -350,9 +405,92 @@ static WQPatchStore *patchStore(void)
         WQPatchesViewController *owner = weakSelf;
         if (!owner) return;
         owner->_selectedApp = [app copy];
-        [owner dismissViewControllerAnimated:YES completion:^{ [owner pickAuthorizedFolder]; }];
+        [owner dismissViewControllerAnimated:YES completion:^{
+            if ([app[@"dataRoot"] length]) [owner promptAppFolder];
+            else [owner presentPatchFilePicker:NO];
+        }];
     };
     [self presentViewController:nav animated:YES completion:nil];
+}
+
+- (void)finishAppImportInFolder:(NSURL *)folder
+{
+    NSURL *source = _sourceURL;
+    NSDictionary *app = _selectedApp;
+    NSString *destination = _pendingAppDestination;
+    BOOL package = _sourcePackage;
+    [self resetCreation];
+    if (!source || !folder || !destination || ![app[@"dataRoot"] length]) { [self refresh]; return; }
+    [self mutate:^BOOL(WQPatchStore *store, NSError **error) {
+        return [store importAppFile:source package:package appName:app[@"appName"] appID:app[@"appID"]
+                           dataRoot:app[@"dataRoot"] directory:folder destination:destination error:error];
+    }];
+}
+
+- (void)resolveAppAuthorization
+{
+    if (!_choosingPatch || !_pendingAppDestination.length) return;
+    // Reuse an exact matching, live bookmark before asking for a new grant.
+    // Do not convert the displayed data path into a security scoped URL.
+    NSString *destination = _pendingAppDestination;
+    NSDictionary *app = [_selectedApp copy];
+    dispatch_async(patchQueue(), ^{
+        NSURL *folder = [patchStore() savedAuthorizationForAppID:app[@"appID"] dataRoot:app[@"dataRoot"] destination:destination];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self->_choosingPatch || ![self->_pendingAppDestination isEqual:destination] ||
+                ![self->_selectedApp isEqual:app]) return;
+            [self afterCreationModal:^{
+                if (folder) [self finishAppImportInFolder:folder];
+                else [self pickAuthorizedFolder];
+            } retries:30];
+        });
+    });
+}
+
+- (void)promptForAppDestination
+{
+    NSString *root = _selectedApp[@"dataRoot"];
+    NSString *message = [NSString stringWithFormat:@"%@\n%@\n\n%@", _selectedApp[@"appName"], root,
+        WQLocalized(@"Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files.")];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WQLocalized(@"Patch destination") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.text = self->_defaultDestination;
+        field.placeholder = @"Documents/folder/file.ext";
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) {
+        [self resetCreation]; [self refresh];
+    }]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:WQLocalized(@"Add") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSString *destination = weakAlert.textFields.firstObject.text ?: @"";
+        const char *bytes = destination.UTF8String;
+        if (!bytes || strlen(bytes) != [destination lengthOfBytesUsingEncoding:NSUTF8StringEncoding] ||
+            !WQPatchRelativePath(bytes)) {
+            [self afterCreationModal:^{
+                wq_alert_kept(self, @"Patch operation failed", WQVerbatim(WQLocalized(@"Enter a valid relative file path.")));
+                [self resetCreation]; [self refresh];
+            } retries:30];
+            return;
+        }
+        self->_pendingAppDestination = destination;
+        [self resolveAppAuthorization];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)prepareDestinationForSource
+{
+    if ([_selectedApp[@"dataRoot"] length]) {
+        if (_relativeFolder.length && !_sourcePackage) {
+            // Concatenate without normalizing away invalid or escaping path
+            // components; validation happens before a folder grant is opened.
+            _defaultDestination = [NSString stringWithFormat:@"%@/%@", _relativeFolder, _defaultDestination.lastPathComponent];
+        }
+        [self promptForAppDestination];
+    } else [self pickAuthorizedFolder];
 }
 
 - (void)promptForDestinationInFolder:(NSURL *)folder
@@ -393,7 +531,7 @@ static WQPatchStore *patchStore(void)
         _sourcePackage = [url.pathExtension.lowercaseString isEqual:@"wqpatch"];
         if (!_sourcePackage) {
             _defaultDestination = url.lastPathComponent;
-            if (_selectedApp) [self pickAuthorizedFolder]; else [self pickApplication];
+            [self prepareDestinationForSource];
             return;
         }
         dispatch_async(patchQueue(), ^{
@@ -410,7 +548,7 @@ static WQPatchStore *patchStore(void)
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!info) { [self resetCreation]; [self showError:error]; return; }
                 self->_defaultDestination = info[@"destination"];
-                if (self->_selectedApp) [self pickAuthorizedFolder]; else [self pickApplication];
+                [self prepareDestinationForSource];
             });
         });
         return;
@@ -451,7 +589,8 @@ static WQPatchStore *patchStore(void)
             NSString *identifier = self->_reauthorizingID;
             [self resetCreation];
             [self mutate:^BOOL(WQPatchStore *store, NSError **error) { return [store reauthorize:identifier directory:url error:error]; }];
-        } else if (folder) [self promptForDestinationInFolder:url];
+        } else if (folder && self->_pendingAppDestination) [self finishAppImportInFolder:url];
+        else if (folder) [self promptForDestinationInFolder:url];
         else [self handlePickedURL:url creatingPackage:create];
     };
     if (controller.presentingViewController && !controller.isBeingDismissed) {
@@ -481,7 +620,7 @@ static WQPatchStore *patchStore(void)
     (void)tableView; (void)section;
     if (_loadFailed) return WQLocalized(@"Patch storage could not be loaded. Pull down to retry.");
     if (!_entries.count) return WQLocalized(@"No patches yet. Tap + to import or create a package.");
-    return WQLocalized(@"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file.");
+    return WQLocalized(@"App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file.");
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath

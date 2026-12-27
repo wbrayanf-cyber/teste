@@ -1525,13 +1525,11 @@
 
 /* Authorized patch folders */
 "Select application" = "Selecionar aplicativo";
-"Open Apps and load its list, or enter the application name manually." = "Abra Apps e carregue a lista ou informe o nome do aplicativo manualmente.";
 "Enter application name" = "Informar nome do aplicativo";
 "Application name" = "Nome do aplicativo";
 "Create patch / import package" = "Criar patch / importar pacote";
 "Confirm this is the application's authorized folder. Enter the relative file path, including its name. The parent folder must already exist." = "Confirme que esta é a pasta autorizada do aplicativo. Informe o caminho relativo, incluindo o nome do arquivo. A pasta de destino deve existir.";
 "Enter a relative path for the package. The receiving device must select an authorized folder before applying it." = "Informe um caminho relativo para o pacote. O dispositivo que receber o pacote deverá selecionar uma pasta autorizada antes de aplicá-lo.";
-"New patches use only the folder authorized in Files. Deactivating restores the original file or removes a newly created file." = "Novos patches usam somente a pasta autorizada no app Arquivos. Desativar restaura o original ou remove o arquivo criado.";
 "Enter a valid relative file path." = "Informe um caminho de arquivo relativo válido.";
 "Select an external folder authorized by Files, not WQ's private storage." = "Selecione uma pasta externa autorizada pelo app Arquivos, não o armazenamento privado do WQ.";
 "Folder access is unavailable. Select a folder with write permission in Files. The backup was not changed." = "O acesso à pasta está indisponível. Selecione uma pasta com permissão de gravação no app Arquivos. O backup não foi alterado.";
@@ -1539,3 +1537,11 @@
 "Legacy local patch" = "Patch local antigo";
 "Authorize folder again" = "Autorizar pasta novamente";
 "Import as Patch…" = "Importar como patch…";
+"Open Apps or Data of apps to load its data folders. Other authorized folders can be selected separately." = "Abra Apps ou Dados de apps para carregar os diretórios de dados. Outras pastas autorizadas podem ser selecionadas separadamente.";
+"Other authorized folder" = "Outra pasta autorizada";
+"Enter the destination folder relative to the app's Data Folder. Leave empty for its root." = "Informe a pasta de destino relativa aos dados do aplicativo. Deixe em branco para usar a raiz.";
+"Patch destination folder" = "Pasta de destino do patch";
+"Confirm the file path relative to this Data Folder. If there is no saved permission, choose its exact folder in Files." = "Confirme o caminho do arquivo relativo aos dados do aplicativo. Se não houver autorização salva, escolha a pasta exata em Arquivos.";
+"The authorized folder does not contain the exact app data destination." = "A pasta autorizada não contém o destino exato dos dados do aplicativo.";
+"App patches use the exact Data Folder destination with write permission. Deactivating restores the original or removes a newly created file." = "Patches de aplicativos usam o destino exato dos dados com permissão de gravação. Desativar restaura o original ou remove o arquivo criado.";
+"Create Patch Here" = "Criar patch nesta pasta";

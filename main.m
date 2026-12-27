@@ -46,6 +46,7 @@
 #import "WQCrash.h"
 #import "WQWindows.h"
 #import "WQPatches.h"
+#import "WQFileImportPicker.h"
 #import <AVKit/AVKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
@@ -4949,6 +4950,23 @@ static NSString *wq_builtin_title_key(NSString *path, NSString *title);
                           handler:^(UIAction *__unused a) { [weakSelf importFile]; }]];
         [menuItems addObject:[UIAction actionWithTitle:WQLocalizedNullable(@"Import Folder") image:[UIImage systemImageNamed:@"folder.badge.plus"] identifier:nil
                           handler:^(UIAction *__unused a) { [weakSelf importFolder]; }]];
+        // If this folder is one of the Data Folders already listed by Apps,
+        // prefill its real app/path. Creating a patch does not inherit the
+        // browser's access mechanisms: Patches checks a system grant.
+        NSString *canonicalFolder = WQCanonicalVarPath(path);
+        for (NSDictionary *app in wq_patch_app_choices()) {
+            NSString *root = app[@"dataRoot"];
+            NSString *prefix = [root stringByAppendingString:@"/"];
+            if (![canonicalFolder isEqual:root] && ![canonicalFolder hasPrefix:prefix]) continue;
+            NSString *relative = [canonicalFolder isEqual:root] ? @"" : [canonicalFolder substringFromIndex:prefix.length];
+            [menuItems addObject:[UIAction actionWithTitle:WQLocalizedNullable(@"Create Patch Here")
+                image:[UIImage systemImageNamed:@"doc.badge.gearshape"] identifier:nil handler:^(__unused UIAction *action) {
+                    WQPatchesViewController *patches = [[WQPatchesViewController alloc] initCreatingPatchForAppName:app[@"appName"]
+                        bundleID:app[@"appID"] dataRoot:root relativeFolder:relative];
+                    [weakSelf.navigationController pushViewController:patches animated:YES];
+                }]];
+            break;
+        }
     }
     [menuItems addObject:[UIAction actionWithTitle:WQLocalizedNullable(@"Copy Path") image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil
                           handler:^(UIAction *__unused a) { UIPasteboard.generalPasteboard.string = path; }]];
@@ -6240,6 +6258,19 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
                 [self updateHeader];
                 return;
             }
+            // The Home Data of apps list already contains the display names
+            // and data paths. Share only those visible identities with Patches
+            // (no additional scan, access grant or privileged file operation).
+            if ([WQCanonicalVarPath(path) isEqual:@"/private/var/mobile/Containers/Data/Application"] &&
+                (names || childPaths != nil)) {
+                NSMutableArray<NSDictionary *> *dataRows = [NSMutableArray new];
+                for (WQItem *item in items) {
+                    if (item.isDir && !item.isLink && item.bundleID.length && item.path.length)
+                        [dataRows addObject:@{@"bundleID": item.bundleID, @"name": item.label ?: item.bundleID,
+                                              @"container": item.path}];
+                }
+                wq_patch_update_data_folder_choices(dataRows);
+            }
             self->_all = items;
             self->_sortedAll = nil;
             self->_backedUpIDs = backedUp;   // read again with the new listing
@@ -7100,10 +7131,7 @@ static NSSet<NSString *> *wq_backed_up_bundle_ids(void)
 
 - (void)importFile
 {
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:@[UTTypeItem] asCopy:YES];
-    picker.allowsMultipleSelection = YES;
-    picker.delegate = self;
+    UIDocumentPickerViewController *picker = WQFileImportPicker(self, YES);
     _importingFolder = NO;
     [self presentViewController:picker animated:YES completion:nil];
 }

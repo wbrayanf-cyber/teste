@@ -49,21 +49,48 @@
 @implementation WQAppItem
 @end
 
+static NSArray<NSDictionary *> *wqPatchBrowserRows;
+
+void wq_patch_update_data_folder_choices(NSArray<NSDictionary *> *rows)
+{
+    wqPatchBrowserRows = [rows copy];
+}
+
 NSArray<NSDictionary<NSString *, NSString *> *> *wq_patch_app_choices(void)
 {
+    static NSDictionary *previousSnapshot;
+    static NSArray<NSDictionary *> *previousBrowserRows;
+    static NSArray<NSDictionary<NSString *, NSString *> *> *cachedChoices;
     NSDictionary *snapshot = [WQScanTask taskNamed:@"apps"].result;
-    NSArray *rows = [snapshot[@"rows"] isKindOfClass:NSArray.class] ? snapshot[@"rows"] : @[];
+    if (snapshot == previousSnapshot && wqPatchBrowserRows == previousBrowserRows) return cachedChoices ?: @[];
+    previousSnapshot = snapshot;
+    previousBrowserRows = wqPatchBrowserRows;
+    NSArray *appRows = [snapshot[@"rows"] isKindOfClass:NSArray.class] ? snapshot[@"rows"] : @[];
+    NSArray *rows = [appRows arrayByAddingObjectsFromArray:wqPatchBrowserRows ?: @[]];
     NSMutableDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *choices = [NSMutableDictionary new];
     for (id value in rows) {
         if (![value isKindOfClass:NSDictionary.class]) continue;
-        NSString *bid = value[@"bundleID"], *name = value[@"name"];
-        if (![bid isKindOfClass:NSString.class] || !WQAppsSupportBundleIDValid(bid)) continue;
+        NSString *bid = value[@"bundleID"], *name = value[@"name"], *container = value[@"container"];
+        if (![bid isKindOfClass:NSString.class] || !WQAppsSupportBundleIDValid(bid) ||
+            ![container isKindOfClass:NSString.class] || !container.isAbsolutePath) continue;
         if (![name isKindOfClass:NSString.class] || !name.length) name = bid;
-        choices[bid] = @{@"appID": bid, @"appName": name};
+        // This is path metadata only, never an access grant. Ambiguous IDs
+        // must not silently pick one of two containers.
+        NSString *root = WQCanonicalVarPath(container);
+        NSDictionary *existing = choices[bid];
+        if (existing && ![existing[@"dataRoot"] isEqual:root]) {
+            choices[bid] = @{@"appID": bid, @"appName": name, @"dataRoot": @""};
+            continue;
+        }
+        choices[bid] = @{@"appID": bid, @"appName": name, @"dataRoot": root};
     }
-    return [choices.allValues sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+    NSArray *unambiguous = [choices.allValues filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *choice, __unused NSDictionary *bindings) {
+        return [choice[@"dataRoot"] length] > 0;
+    }]];
+    cachedChoices = [unambiguous sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         return [a[@"appName"] localizedStandardCompare:b[@"appName"]];
     }];
+    return cachedChoices;
 }
 
 #pragma mark - Choose Icon
@@ -2714,7 +2741,7 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
     })];
     if (!app.isGroup) {
         [ask addAction:wq_alert_action(@"Import as Patch…", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
-            WQPatchesViewController *patches = [[WQPatchesViewController alloc] initCreatingPatchForAppName:app.name bundleID:app.bundleID];
+            WQPatchesViewController *patches = [[WQPatchesViewController alloc] initCreatingPatchForAppName:app.name bundleID:app.bundleID dataRoot:app.container relativeFolder:nil];
             [self.navigationController pushViewController:patches animated:YES];
         })];
     }

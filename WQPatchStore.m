@@ -120,6 +120,28 @@ static NSString *resolvedDestination(NSString *path, BOOL legacy)
     return [NSString stringWithUTF8String:resolved];
 }
 
+// Treat Apple's /var alias as the same path, but never rewrite other
+// path components or use a bookmark's path to infer app identity.
+static NSString *canonicalAppPath(NSString *path)
+{
+    return [path isEqual:@"/var"] || [path hasPrefix:@"/var/"] ? [@"/private" stringByAppendingString:path] : path;
+}
+
+static NSString *relativeForAppGrant(NSString *dataRoot, NSString *destination, NSString *grant)
+{
+    if (![dataRoot isKindOfClass:NSString.class] || ![grant isKindOfClass:NSString.class] ||
+        !safeDestination(destination)) return nil;
+    dataRoot = canonicalAppPath(dataRoot);
+    grant = canonicalAppPath(grant);
+    const char *rootBytes = dataRoot.UTF8String, *grantBytes = grant.UTF8String;
+    if (!rootBytes || !grantBytes ||
+        strlen(rootBytes) != [dataRoot lengthOfBytesUsingEncoding:NSUTF8StringEncoding] ||
+        strlen(grantBytes) != [grant lengthOfBytesUsingEncoding:NSUTF8StringEncoding]) return nil;
+    char relative[WQ_PATCH_RESOLVED_PATH_SIZE];
+    if (!WQPatchRelativeUnderRoot(rootBytes, destination.UTF8String, grantBytes, relative)) return nil;
+    return [NSString stringWithUTF8String:relative];
+}
+
 static NSString *recordDestination(NSDictionary *record)
 {
     // A journal with no pathVersion was written before explicit Documents
@@ -132,6 +154,10 @@ static NSString *recordDestination(NSDictionary *record)
             ![record[@"rootDevice"] isKindOfClass:NSNumber.class] || ![record[@"rootInode"] isKindOfClass:NSNumber.class] ||
             ![record[@"parentDevice"] isKindOfClass:NSNumber.class] || ![record[@"parentInode"] isKindOfClass:NSNumber.class] ||
             ![record[@"appName"] isKindOfClass:NSString.class] || ![record[@"appID"] isKindOfClass:NSString.class]) return nil;
+        if (record[@"appDataRoot"] || record[@"appDestination"]) {
+            NSString *relative = relativeForAppGrant(record[@"appDataRoot"], record[@"appDestination"], root);
+            if (!relative || ![relative isEqual:path]) return nil;
+        }
         return [root stringByAppendingPathComponent:path];
     }
     if (version && ![version isEqual:@2]) return nil;
@@ -142,6 +168,11 @@ static NSString *foldPath(NSString *path)
 {
     return [[path precomposedStringWithCanonicalMapping] lowercaseStringWithLocale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
 }
+
+@interface WQPatchStore ()
+- (BOOL)importFile:(NSURL *)source package:(BOOL)package appName:(NSString *)appName appID:(NSString *)appID
+          dataRoot:(NSString *)dataRoot directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error;
+@end
 
 @implementation WQPatchStore {
     NSString *_home;
@@ -210,7 +241,7 @@ static NSString *foldPath(NSString *path)
     return data && patchWriteVerified(data, [folder stringByAppendingPathComponent:@"record.plist"], error);
 }
 
-// Only the URL returned by the Files picker can establish a new binding.
+// Only a real folder grant from Files (new or saved) can establish a binding.
 // Neither the selected app's label nor an imported package is a permission grant.
 - (BOOL)allowedRoot:(NSString *)root error:(NSError **)error
 {
@@ -238,6 +269,18 @@ static NSString *foldPath(NSString *path)
             @autoreleasepool {
                 NSString *root = coordinatedURL.path.stringByResolvingSymlinksInPath;
                 NSError *localError = nil;
+                if (record[@"appDataRoot"]) {
+                    root = canonicalAppPath(root);
+                    NSString *relative = relativeForAppGrant(record[@"appDataRoot"], record[@"appDestination"], root);
+                    // Refuse an unrelated grant or a provider redirect. The
+                    // file displayed under Apps must be the actual destination.
+                    if (!relative || ![canonicalAppPath(url.path) isEqual:root] ||
+                        (!binding && ![relative isEqual:record[@"destination"]])) {
+                        patchError(&localError, @"The authorized folder does not contain the exact app data destination.");
+                        operationError = localError; return;
+                    }
+                    if (binding) record[@"destination"] = relative;
+                }
                 if (![self allowedRoot:root error:&localError]) { operationError = localError; return; }
                 if (!binding && ![root isEqual:record[@"rootPath"]]) {
                     patchError(&localError, @"The authorized destination folder changed. The backup was retained."); operationError = localError; return;
@@ -440,9 +483,45 @@ static NSString *foldPath(NSString *path)
     return @{@"name": name, @"destination": destination};
 }
 
+- (NSURL *)savedAuthorizationForAppID:(NSString *)appID dataRoot:(NSString *)dataRoot destination:(NSString *)destination
+{
+    if (!appID.length || !dataRoot.length || !safeDestination(destination)) return nil;
+    for (NSDictionary *entry in [self entries:NULL]) {
+        if (![entry[@"pathVersion"] isEqual:@3] || ![entry[@"appID"] isEqual:appID] ||
+            (entry[@"appDataRoot"] && ![entry[@"appDataRoot"] isEqual:canonicalAppPath(dataRoot)]) ||
+            !relativeForAppGrant(dataRoot, destination, entry[@"rootPath"])) continue;
+        BOOL stale = NO;
+        NSURL *url = [NSURL URLByResolvingBookmarkData:entry[@"rootBookmark"] options:NSURLBookmarkResolutionWithoutUI
+             relativeToURL:nil bookmarkDataIsStale:&stale error:NULL];
+        if (!url || stale) continue;
+        // Prove the saved grant is still live, and its original directory
+        // identity is unchanged. Do not synthesize a URL from an app path.
+        BOOL live = [self withAuthorizedRoot:url record:[entry mutableCopy] binding:NO
+            operation:^BOOL(__unused int parent, __unused const char *name, __unused NSError **error) { return YES; }
+            error:NULL];
+        if (live) return url;
+    }
+    return nil;
+}
+
 - (BOOL)importAuthorizedFile:(NSURL *)source package:(BOOL)package
                     appName:(NSString *)appName appID:(NSString *)appID
                   directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error
+{
+    return [self importFile:source package:package appName:appName appID:appID dataRoot:nil directory:directory destination:destination error:error];
+}
+
+- (BOOL)importAppFile:(NSURL *)source package:(BOOL)package appName:(NSString *)appName appID:(NSString *)appID
+            dataRoot:(NSString *)dataRoot directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error
+{
+    if (!appID.length || !relativeForAppGrant(dataRoot, destination, canonicalAppPath(directory.path)))
+        return patchError(error, @"The authorized folder does not contain the exact app data destination.");
+    return [self importFile:source package:package appName:appName appID:appID dataRoot:canonicalAppPath(dataRoot) directory:directory destination:destination error:error];
+}
+
+- (BOOL)importFile:(NSURL *)source package:(BOOL)package
+          appName:(NSString *)appName appID:(NSString *)appID dataRoot:(NSString *)dataRoot
+        directory:(NSURL *)directory destination:(NSString *)destination error:(NSError **)error
 {
     if (!appName.length || !safeDestination(destination)) return patchError(error, @"Enter a valid relative file path.");
     __block NSData *payload = nil;
@@ -478,6 +557,10 @@ static NSString *foldPath(NSString *path)
     }
     NSMutableDictionary *record = [@{@"name": name, @"destination": destination, @"pathVersion": @3,
         @"appName": appName, @"appID": appID ?: @""} mutableCopy];
+    if (dataRoot) {
+        record[@"appDataRoot"] = dataRoot;
+        record[@"appDestination"] = destination;
+    }
     BOOL checked = [self withAuthorizedRoot:directory record:record binding:YES operation:^BOOL(int parent, const char *filename, NSError **inner) {
         BOOL missing = NO; mode_t mode = 0;
         NSData *current = targetData(parent, filename, &missing, &mode, inner);

@@ -35,6 +35,28 @@ int main(void)
     assert(!WQPatchRelativePath(".wqpatch-1"));
     assert(WQPatchRelativePath("data/config.bin"));
     char resolved[WQ_PATCH_RESOLVED_PATH_SIZE];
+    // Same data folder as Apps: exact or descendant grant, never another
+    // application's root or a sibling with a similar-looking name.
+    const char *appRoot = "/data/app-A";
+    assert(WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", appRoot, resolved));
+    assert(!strcmp(resolved, "Documents/config.bin"));
+    assert(WQPatchRelativeUnderRoot(appRoot, "Documents/cache/config.bin", "/data/app-A/Documents", resolved));
+    assert(!strcmp(resolved, "cache/config.bin"));
+    assert(WQPatchRelativeUnderRoot(appRoot, "Documents/cache/config.bin", "/data/app-A/Documents/cache", resolved));
+    assert(!strcmp(resolved, "config.bin"));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-AB", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-B/Documents", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-A/Documents2", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-A/Documents/config.bin", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/../config.bin", appRoot, resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "/Documents/config.bin", appRoot, resolved));
+    assert(!WQPatchRelativeUnderRoot("/data/../app-A", "config.bin", appRoot, resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-A/./Documents", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-A/Documents/../Documents", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/data/app-A/Documents/", resolved));
+    assert(!WQPatchRelativeUnderRoot(appRoot, "Documents/config.bin", "/", resolved));
+
     assert(WQPatchResolvePath("data/config.bin", false, resolved));
     assert(!strcmp(resolved, "Documents/PatchTargets/data/config.bin"));
     assert(WQPatchResolvePath("Documents/data/config.bin", false, resolved));
@@ -111,13 +133,24 @@ int main(void)
     assert(mkdirat(authorized, "existing", 0700) == 0);
     assert(WQPatchOpenAuthorizedParent(authorized, "missing/file", name) < 0 && errno == ENOENT);
     assert(WQPatchOpenAuthorizedParent(authorized, "../escape", name) < 0);
-    int parent = WQPatchOpenAuthorizedParent(authorized, "existing/config.bin", name);
+    assert(WQPatchRelativeUnderRoot(external, "existing/config.bin", external, resolved));
+    int parent = WQPatchOpenAuthorizedParent(authorized, resolved, name);
     assert(parent >= 0 && !strcmp(name, "config.bin"));
     assert(WQPatchCheckWritable(parent, name, true) == 0);
     assert(WQPatchCommit(parent, name, true, NULL, 0, false, "before", 6, 0640) == 0);
     assert(WQPatchCheckWritable(parent, name, false) == 0);
     assert(WQPatchCommit(parent, name, false, "before", 6, false, "new", 3, 0640) == 0);
     checkRead(parent, name, "new");
+    // A grant to this exact subfolder resolves to the same file as the
+    // full Data Folder root, not a copied filename in a separate folder.
+    char grant[1300];
+    assert(snprintf(grant, sizeof(grant), "%s/existing", external) < (int)sizeof(grant));
+    assert(WQPatchRelativeUnderRoot(external, "existing/config.bin", grant, resolved));
+    int descendant = open(grant, O_RDONLY | O_DIRECTORY);
+    assert(descendant >= 0);
+    int mapped = WQPatchOpenAuthorizedParent(descendant, resolved, name);
+    assert(mapped >= 0); checkRead(mapped, name, "new");
+    close(mapped); close(descendant);
     assert(WQPatchCommit(parent, name, false, "new", 3, false, "before", 6, 0640) == 0);
     checkRead(parent, name, "before");
     assert(fchmodat(parent, name, 0400, 0) == 0);
