@@ -515,24 +515,26 @@ private struct RoyalDashboardView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    deviceInfoList
-                    catalogPanel
-                    CommunityLinksButton()
-                        .padding(.top, 3)
-                    if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
-                    if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
+            VStack(spacing: 8) {
+                middleCategoryBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 43)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .zIndex(1)
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        deviceInfoList
+                        catalogPanel
+                        CommunityLinksButton().padding(.top, 3)
+                        if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                        if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
+                    }
+                    .animation(nil, value: selectedCategory)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 76)
                 }
-                .animation(nil, value: selectedCategory)
-                .padding(.horizontal, 16)
-                // At rest, leave room for the system status bar and the badge.
-                .padding(.top, geometry.safeAreaInsets.top + 43)
-                .padding(.bottom, 32)
+                .accessibilityIdentifier("externalDashboardScroll")
             }
-            .accessibilityIdentifier("externalDashboardScroll")
-            // The list extends to the top screen edge during scrolling.
-            .ignoresSafeArea(.container, edges: .top)
         }
         .overlay(alignment: .top) {
             // Float only the badge; no opaque full-width header.
@@ -631,7 +633,6 @@ private struct RoyalDashboardView: View {
         // Enclose the tabs, file list and refresh button.
         // The community button is outside this boundary.
         VStack(alignment: .leading, spacing: 16) {
-            middleCategoryBar
             categoryPanel
             BotaoAtualizar3105()
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -649,9 +650,12 @@ private struct RoyalDashboardView: View {
     }
 
     private var middleCategoryBar: some View {
-        LazyVGrid(columns: twoColumnGrid, alignment: .leading, spacing: 8) {
-            ForEach(categories, id: \.0) { item in
-                categoryButton(item)
+        VStack(spacing: 8) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 8) {
+                    categoryButton(categories[row * 2])
+                    categoryButton(categories[row * 2 + 1])
+                }
             }
         }
     }
@@ -1113,6 +1117,7 @@ struct ChatGPTHomeView: View {
     @State private var showMenu = false
     @State private var showAttachmentOptions = false
     @FocusState private var inputFocused: Bool
+    @State private var keyboardVisible = false
 
     private let background = Color(red: 0.0, green: 0.0, blue: 0.0)
     private let panel = Color(red: 0.105, green: 0.105, blue: 0.105)
@@ -1131,12 +1136,16 @@ struct ChatGPTHomeView: View {
                 else if selectedTab == 1 { exploreContent }
                 else { libraryContent }
             }
-            if !inputFocused {
+            if !keyboardVisible || selectedTab != 0 {
                 bottomBar
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: inputFocused)
+        .animation(.easeInOut(duration: 0.18), value: keyboardVisible)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardVisible = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardVisible = false }
+        .onChange(of: selectedTab) { tab in if tab != 0 { inputFocused = false; keyboardVisible = false } }
+        .onDisappear { inputFocused = false; keyboardVisible = false }
         .background(background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .confirmationDialog("Adicionar", isPresented: $showAttachmentOptions, titleVisibility: .visible) {
@@ -2126,9 +2135,6 @@ public struct ForestVisualTheme: View {
                         drawMoon(in: context, size: canvas, time: elapsed)
                         drawCanopy(in: context, size: canvas, time: elapsed)
                         drawFallingLeaves(in: context, size: canvas, time: elapsed)
-                        if screen == .files {
-                            drawWaterRipples(in: context, size: canvas, time: elapsed)
-                        }
                     }
                 }
 
@@ -2139,6 +2145,12 @@ public struct ForestVisualTheme: View {
                              Color.black.opacity(0.18)],
                     startPoint: .top, endPoint: .bottom
                 )
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                    Canvas { context, canvas in
+                        drawWaterRipples(in: context, size: canvas, time: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate)
+                    }
+                    .frame(width: size.width, height: size.height)
+                }
             }
             .clipped()
         }
@@ -2155,12 +2167,12 @@ public struct ForestVisualTheme: View {
                        y: (size.height - source.height * scale) * 0.5 + y * scale)
     }
 
-    // Subtle animated water reflections on the files screen only.
+    // Animated water reflections on the forest backdrop.
     // The effect is drawn behind the file cards and never changes the backdrop artwork.
     private func drawWaterRipples(in context: GraphicsContext, size: CGSize, time: Double) {
         guard size.width > 0, size.height > 0 else { return }
 
-        let waterTop = size.height * 0.48
+        let waterTop = artworkPoint(0, 1510, in: size).y
         let palette = [
             Color(red: 0.72, green: 0.82, blue: 0.91),
             Color(red: 0.42, green: 0.58, blue: 0.70),
@@ -2170,10 +2182,10 @@ public struct ForestVisualTheme: View {
         // Fine horizontal wavelets drift slowly, like reflected light on dark water.
         for band in 0..<11 {
             let bandIndex = CGFloat(band)
-            let yBase = waterTop + size.height * (0.045 + bandIndex * 0.043)
+            let yBase = waterTop + size.height * (0.008 + bandIndex * 0.014)
             var wave = Path()
             for step in 0...32 {
-                let x = size.width * CGFloat(step) / 32
+                let x = size.width * (0.39 + 0.61 * CGFloat(step) / 32)
                 let phase = Double(band) * 0.72 + Double(step) * 0.19
                 let displacement = CGFloat(sin(time * 0.72 + phase)) * size.height * 0.004
                     + CGFloat(sin(time * 0.39 + phase * 0.53)) * size.height * 0.0025
@@ -2181,9 +2193,9 @@ public struct ForestVisualTheme: View {
                 if step == 0 { wave.move(to: point) } else { wave.addLine(to: point) }
             }
             let color = palette[band % palette.count]
-            let fade = 0.045 + 0.025 * (0.5 + 0.5 * sin(time * 0.8 + Double(band)))
+            let fade = 0.48 + 0.22 * (0.5 + 0.5 * sin(time * 0.8 + Double(band)))
             context.stroke(wave, with: .color(color.opacity(fade)),
-                           style: StrokeStyle(lineWidth: band.isMultiple(of: 3) ? 1.25 : 0.7,
+                           style: StrokeStyle(lineWidth: band.isMultiple(of: 3) ? 1.8 : 1.1,
                                               lineCap: .round))
         }
 
@@ -2192,17 +2204,17 @@ public struct ForestVisualTheme: View {
             let seed = Double(index)
             let progress = (time * 0.055 + seed * 0.23).truncatingRemainder(dividingBy: 1)
             let center = CGPoint(
-                x: size.width * (0.13 + CGFloat((index * 19) % 73) / 100),
-                y: waterTop + size.height * (0.12 + CGFloat((index * 13) % 37) / 100)
+                x: size.width * (0.50 + CGFloat((index * 19) % 40) / 100),
+                y: waterTop + size.height * (0.015 + CGFloat((index * 13) % 13) / 100)
             )
             let rx = size.width * (0.025 + CGFloat(progress) * 0.055)
             let ry = size.height * (0.003 + CGFloat(progress) * 0.009)
             let rect = CGRect(x: center.x - rx, y: center.y - ry,
                               width: rx * 2, height: ry * 2)
-            let alpha = (1 - progress) * 0.11
+            let alpha = (1 - progress) * 0.78
             context.stroke(Path(ellipseIn: rect),
                            with: .color(palette[index % palette.count].opacity(alpha)),
-                           lineWidth: 0.8)
+                           lineWidth: 1.5)
         }
     }
 
@@ -2790,7 +2802,6 @@ struct TeusChatView: View {
     @State private var showProfile = false
     @State private var showGroupInfo = false
     @State private var groupMessageSearch = ""
-    @State private var showAdmin = false
     @State private var adminPin = ""
     @State private var adminNotice = ""
     @State private var confirmClear = false
@@ -2940,11 +2951,6 @@ struct TeusChatView: View {
                 Button { useLight.toggle() } label: {
                     Label(useLight ? "Tema escuro":"Tema claro",systemImage:useLight ? "moon.fill":"sun.max.fill")
                 }
-                if model.isAdmin {
-                    Button { adminPin = model.pin; showAdmin = true } label: {
-                        Label("Painel ADMIN",systemImage:"checkmark.shield.fill")
-                    }
-                }
             } label: {
                 Image(systemName:"ellipsis").font(.headline).frame(width:38,height:44)
             }.accessibilityLabel("Opções do chat")
@@ -2988,12 +2994,12 @@ struct TeusChatView: View {
             header
             if !model.pin.isEmpty {
                 HStack(spacing:12) {
-                    Image(systemName:"pin.fill").foregroundStyle(accent).frame(width:34,height:34).background(accent.opacity(0.12),in:Circle())
+                    Image(systemName:"pin.fill").foregroundStyle(Color.white).frame(width:34,height:34).background(Color(white:0.12),in:Circle())
                     VStack(alignment:.leading,spacing:3) {
-                        Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(accent)
+                        Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(Color.white)
                         Text(model.pin).font(.subheadline).foregroundStyle(Color.white).frame(maxWidth:.infinity,alignment:.leading)
                     }
-                }.padding(12).background(Color(white:0.205),in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color(white:0.24),lineWidth:0.8)).padding(.horizontal,12).padding(.top,8)
+                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color(white:0.24),lineWidth:0.8)).padding(.horizontal,12).padding(.top,8)
             }
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
             if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
@@ -3111,10 +3117,6 @@ struct TeusChatView: View {
                     voice.stopPlayback()
                 }
             }
-            .sheet(isPresented:$showAdmin) {
-                TCAdminPanel(model:model, pin:$adminPin, notice:$adminNotice, confirmClear:$confirmClear)
-                    .preferredColorScheme(useLight ? .light:.dark)
-            }
             .sheet(isPresented:$showGroupInfo) {
                 NavigationStack {
                     ScrollView {
@@ -3195,6 +3197,56 @@ struct TeusChatView: View {
                                 }
                                 Spacer()
                             }.padding(14).background(bubble,in:RoundedRectangle(cornerRadius:16))
+
+                            if model.isAdmin {
+                                VStack(alignment:.leading,spacing:12) {
+                                    Text("Administração do grupo").font(.headline).foregroundStyle(accent)
+                if model.isAdmin {
+                    GroupBox("Permissões do chat") {
+                        Button {
+                            Task { await model.updateNotice(model.pin, closed: !model.chatClosed) }
+                        } label: {
+                            Label(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
+                                  systemImage:model.chatClosed ? "lock.open.fill" : "lock.fill")
+                        }
+                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    GroupBox("Aviso fixado") {
+                        TextField("Aviso",text:$adminPin,axis:.vertical)
+                        Button("Fixar aviso") { Task { await model.updateNotice(adminPin, closed:model.chatClosed) } }
+                        Button("Remover aviso") { Task { if await model.updateNotice("", closed:model.chatClosed) { adminPin = "" } } }
+                    }
+                    GroupBox("Mensagem oficial") {
+                        TextField("Mensagem do ADMIN",text:$adminNotice,axis:.vertical)
+                        Button("Enviar como ADMIN") { Task { if await model.adminAction("send",["text":adminNotice]) { adminNotice = "" } } }.disabled(adminNotice.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                    }
+                    GroupBox("Usuários") {
+                        Button("Atualizar usuários") { Task { await model.loadAdminUsers() } }
+                        ForEach(model.adminUsers) { user in
+                            VStack(alignment:.leading,spacing:8) {
+                                Text(user.name).font(.headline)
+                                Text(user.banned == 1 ? "Banido" : user.muted_until > Date().timeIntervalSince1970*1000 ? "Silenciado" : "Liberado").font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Button(user.banned == 1 ? "Desbanir":"Banir",role:user.banned == 1 ? nil:.destructive) { Task { await model.adminAction("moderate",["id":user.id,"action":user.banned == 1 ? "unban":"ban"]) } }.buttonStyle(.borderless)
+                                    Spacer()
+                                    Button(user.muted_until > Date().timeIntervalSince1970*1000 ? "Reativar":"Silenciar por 1 hora") { Task { await model.adminAction("moderate",["id":user.id,"action":user.muted_until > Date().timeIntervalSince1970*1000 ? "unmute":"mute"]) } }.buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                    }
+                    Button("Limpar chat",role:.destructive) { confirmClear = true }
+                }
+                if !model.error.isEmpty { Text(model.error).foregroundStyle(.red).font(.caption) }
+                                }
+                                .disabled(model.sending)
+                                .buttonStyle(.bordered)
+                                .task { adminPin = model.pin; await model.loadAdminUsers() }
+                                .alert("Limpar todas as mensagens?",isPresented:$confirmClear) {
+                                    Button("Cancelar",role:.cancel) {}
+                                    Button("Limpar",role:.destructive) { Task { await model.adminAction("clear",["confirm":"LIMPAR"]) } }
+                                } message: { Text("Esta ação apagará o histórico e as mídias de todos os participantes. Os perfis e o aviso fixado serão preservados.") }
+                            }
 
                             Text("As informações de presença e mídias refletem os dados disponibilizados pelo chat nesta sessão.")
                                 .font(.caption2).foregroundStyle(ink.opacity(0.5))
@@ -3325,59 +3377,4 @@ struct TeusChatView: View {
     }
 }
 
-private struct TCAdminPanel: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject var model: TCModel
-    @Binding var pin: String
-    @Binding var notice: String
-    @Binding var confirmClear: Bool
-    var body: some View {
-        NavigationStack {
-            List {
-                if model.isAdmin {
-                    Section("Permissões do chat") {
-                        Button {
-                            Task { await model.updateNotice(model.pin, closed: !model.chatClosed) }
-                        } label: {
-                            Label(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
-                                  systemImage:model.chatClosed ? "lock.open.fill" : "lock.fill")
-                        }
-                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Section("Aviso fixado") {
-                        TextField("Aviso",text:$pin,axis:.vertical)
-                        Button("Fixar aviso") { Task { await model.updateNotice(pin, closed:model.chatClosed) } }
-                        Button("Remover aviso") { Task { if await model.updateNotice("", closed:model.chatClosed) { pin = "" } } }
-                    }
-                    Section("Mensagem oficial") {
-                        TextField("Mensagem do ADMIN",text:$notice,axis:.vertical)
-                        Button("Enviar como ADMIN") { Task { if await model.adminAction("send",["text":notice]) { notice = "" } } }.disabled(notice.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-                    }
-                    Section("Usuários") {
-                        Button("Atualizar usuários") { Task { await model.loadAdminUsers() } }
-                        ForEach(model.adminUsers) { user in
-                            VStack(alignment:.leading,spacing:8) {
-                                Text(user.name).font(.headline)
-                                Text(user.banned == 1 ? "Banido" : user.muted_until > Date().timeIntervalSince1970*1000 ? "Silenciado" : "Liberado").font(.caption).foregroundStyle(.secondary)
-                                HStack {
-                                    Button(user.banned == 1 ? "Desbanir":"Banir",role:user.banned == 1 ? nil:.destructive) { Task { await model.adminAction("moderate",["id":user.id,"action":user.banned == 1 ? "unban":"ban"]) } }.buttonStyle(.borderless)
-                                    Spacer()
-                                    Button(user.muted_until > Date().timeIntervalSince1970*1000 ? "Reativar":"Silenciar por 1 hora") { Task { await model.adminAction("moderate",["id":user.id,"action":user.muted_until > Date().timeIntervalSince1970*1000 ? "unmute":"mute"]) } }.buttonStyle(.borderless)
-                                }
-                            }
-                        }
-                    }
-                    Section { Button("Limpar chat",role:.destructive) { confirmClear = true } }
-                } else { Text("Acesso restrito ao ADMIN.") }
-                if !model.error.isEmpty { Text(model.error).foregroundStyle(.red).font(.caption) }
-            }.disabled(model.sending).navigationTitle("Painel ADMIN").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Fechar") { dismiss() } } }
-                .task { await model.loadAdminUsers() }
-                .alert("Limpar todas as mensagens?",isPresented:$confirmClear) {
-                    Button("Cancelar",role:.cancel) {}
-                    Button("Limpar",role:.destructive) { Task { await model.adminAction("clear",["confirm":"LIMPAR"]) } }
-                } message: { Text("Esta ação apagará o histórico e as mídias de todos os participantes. Os perfis e o aviso fixado serão preservados.") }
-        }.tint(.red)
-    }
-}
+
