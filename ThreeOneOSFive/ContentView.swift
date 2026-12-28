@@ -8,8 +8,9 @@ import SwiftUI
 import UIKit
 
 private let dashboardOutline = Color(white: 0.18)
-let externalThinOutline = Color(red: 0.35, green: 0.07, blue: 0.12)
-private let dashboardSectionOutline = externalThinOutline
+let externalThinOutline = Color(white: 0.18)
+private let dashboardSectionOutline = Color(red: 0.35, green: 0.07, blue: 0.12)
+private let dashboardFileOutline = dashboardSectionOutline
 
 struct ContentView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
@@ -53,7 +54,7 @@ private struct DashboardLEDBorder: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : externalThinOutline,
+                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : dashboardFileOutline,
                               lineWidth: 0.9)
             if animated && visible {
                 DashboardNativeLEDStroke(active: active)
@@ -114,7 +115,7 @@ private final class DashboardLEDLayerView: UIView {
         guard configuredActive != active else { return }
         configuredActive = active
         let base = UIColor.clear
-        let highlight = UIColor(red: active ? 0.82 : 0.60, green: 0.06, blue: 0.10, alpha: 1)
+        let highlight = UIColor(red: active ? 0.48 : 0.35, green: 0.07, blue: 0.12, alpha: 1)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.colors = [
@@ -122,7 +123,7 @@ private final class DashboardLEDLayerView: UIView {
             highlight.withAlphaComponent(0.25).cgColor,
             highlight.withAlphaComponent(0.85).cgColor,
             highlight.cgColor,
-            UIColor(red: active ? 0.94 : 0.73, green: 0.09, blue: 0.13, alpha: 1).cgColor,
+            UIColor(red: active ? 0.60 : 0.45, green: 0.09, blue: 0.14, alpha: 1).cgColor,
             highlight.cgColor,
             highlight.withAlphaComponent(0.20).cgColor,
             base.cgColor
@@ -264,7 +265,7 @@ private struct RoyalDashboardView: View {
             .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
             .overlay {
                 RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(tint.opacity(0.15), lineWidth: 0.65)
+                    .strokeBorder(dashboardOutline.opacity(0.75), lineWidth: 0.65)
             }
             .accessibilityHidden(true)
     }
@@ -1878,20 +1879,23 @@ private struct CommunityLinksButton: View {
 
     var body: some View {
         Button { showing = true } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "book.closed.fill").font(.system(size: 17, weight: .semibold))
-                Text("Tutoriais e Grupos").font(.system(size: 16, weight: .semibold, design: .rounded))
-                Spacer()
-                Image(systemName: "chevron.up").font(.system(size: 12, weight: .bold))
+            HStack(spacing: 9) {
+                Image(systemName: "headphones").font(.system(size: 15, weight: .semibold))
+                Text("Tutoriais e Grupos").font(.system(size: 14, weight: .semibold, design: .rounded))
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold))
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 40)
             .background(LinearGradient(colors: [crimson.opacity(0.85), Color(red: 0.58, green: 0.01, blue: 0.06).opacity(0.85)],
                                        startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 15))
+                        in: RoundedRectangle(cornerRadius: 11))
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(CategoryActionButtonStyle())
+        .frame(maxWidth: .infinity, alignment: .center)
         .sheet(isPresented: $showing) {
             VStack(spacing: 12) {
                 HStack {
@@ -2844,7 +2848,7 @@ struct TeusChatView: View {
             Button { showGroupInfo = true } label: {
                 HStack(spacing:8) {
                     Image("ChatGroupBrand").resizable().scaledToFill().frame(width:38,height:38)
-                        .clipShape(Circle()).padding(2).overlay(Circle().stroke(accent,lineWidth:1.5))
+                        .clipShape(Circle()).padding(2).overlay(Circle().stroke(externalThinOutline,lineWidth:1.5))
                     VStack(alignment:.leading,spacing:3) {
                         Text("Comunidade TEUS7X").font(.system(size:17,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
                         HStack(spacing:5) {
@@ -3041,7 +3045,7 @@ struct TeusChatView: View {
                             VStack(spacing:10) {
                                 Image("ChatGroupBrand").resizable().scaledToFill()
                                     .frame(width:88,height:88).clipShape(Circle())
-                                    .overlay(Circle().stroke(accent,lineWidth:2))
+                                    .overlay(Circle().stroke(externalThinOutline,lineWidth:2))
                                     .shadow(color:accent.opacity(0.25),radius:14)
                                 Text("Comunidade TEUS7X")
                                     .font(.system(size:22,weight:.bold,design:.rounded))
