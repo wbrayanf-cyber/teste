@@ -297,7 +297,7 @@ private struct RoyalDashboardView: View {
         .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 11)
-                .fill(Color.black.opacity(0.14))
+                .fill(Color.black.opacity(0.50))
         }
         .overlay {
             RoundedRectangle(cornerRadius: 11)
@@ -512,14 +512,18 @@ private struct RoyalDashboardView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 8) {
-                middleCategoryBar
+                // Keep the phone status above the fixed category bar.
+                deviceInfoList
                     .padding(.horizontal, 16)
                     .padding(.top, 43)
                     .fixedSize(horizontal: false, vertical: true)
+                middleCategoryBar
+                    .padding(.horizontal, 16)
+                    .fixedSize(horizontal: false, vertical: true)
                     .zIndex(1)
+                // Only the file list and its related controls scroll below the tabs.
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 16) {
-                        deviceInfoList
                         catalogPanel
                         CommunityLinksButton().padding(.top, 3)
                         if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -727,12 +731,12 @@ private struct RoyalDashboardView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.white)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
                     Text("Apenas ative e mantenha ativado. Se o pacote do personagem não estiver baixado, a textura não funcionará.")
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color(white: 0.80))
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -752,12 +756,12 @@ private struct RoyalDashboardView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.white)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
                     Text("Entre no jogo e aguarde até atingir 40%. Volte aqui e ative o patch desejado. Em seguida, retorne ao jogo e aguarde até chegar ao lobby. Quando chegar, volte aqui, desative o patch e retorne ao jogo.")
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(Color(white: 0.80))
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -794,7 +798,7 @@ private struct RoyalDashboardView: View {
                         } label: {
                             DashboardFileRowContent(title: title, category: categoryTitle,
                                                     texture: texture, active: activeListedFileIDs.contains(file.id),
-                                                    photo: photo, animateTitle: shouldAnimateFileLEDs && !showCommunityChat)
+                                                    photo: photo)
                                 .equatable()
                                 .overlay {
                                     DashboardLEDBorder(active: activeListedFileIDs.contains(file.id),
@@ -1913,58 +1917,6 @@ private enum DashboardFileMetrics {
     static let listHorizontalInset: CGFloat = 6.5
 }
 
-// The animated layer only fills the title glyphs; it never changes the card size or hit area.
-private struct DashboardFileLEDFillTitle: View {
-    let title: String
-    let animate: Bool
-    @State private var visible = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-
-    private func titleText(_ color: Color) -> some View {
-        Text(title)
-            .font(.system(size: 14, weight: .heavy, design: .rounded))
-            .tracking(0.45)
-            .foregroundStyle(color)
-            .lineLimit(2)
-            .minimumScaleFactor(0.8)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // Four-second cycle: fill from the left, hold the complete red title, then clear it.
-    private static func progress(at date: Date) -> CGFloat {
-        let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
-        if phase < 0.35 { return CGFloat(max(0, phase / 0.35)) }
-        if phase < 0.65 { return 1 }
-        return CGFloat(max(0, (1 - phase) / 0.35))
-    }
-
-    var body: some View {
-        titleText(.white)
-            .overlay {
-                if animate && visible && !reduceMotion && scenePhase == .active {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-                        GeometryReader { geometry in
-                            let progress = Self.progress(at: timeline.date)
-                            titleText(Color(red: 1, green: 0.14, blue: 0.22))
-                                .shadow(color: .red.opacity(0.65), radius: 2)
-                                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-                                .mask(alignment: .leading) {
-                                    Rectangle()
-                                        .frame(width: max(0, geometry.size.width * progress))
-                                }
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-            }
-            .onAppear { visible = true }
-            .onDisappear { visible = false }
-    }
-}
-
 // Keep the file label and its presentation independent of the catalog container.
 private struct DashboardFileRowContent: View, Equatable {
     let title: String
@@ -1972,12 +1924,10 @@ private struct DashboardFileRowContent: View, Equatable {
     let texture: Bool
     let active: Bool
     let photo: RecursosOnlineSync.SkinPhoto?
-    let animateTitle: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.title == rhs.title && lhs.category == rhs.category &&
         lhs.texture == rhs.texture && lhs.active == rhs.active &&
-        lhs.animateTitle == rhs.animateTitle &&
         lhs.photo?.nome == rhs.photo?.nome && lhs.photo?.rev == rhs.photo?.rev &&
         lhs.photo?.jpg.count == rhs.photo?.jpg.count
     }
@@ -1996,7 +1946,14 @@ private struct DashboardFileRowContent: View, Equatable {
                         .accessibilityHidden(true)
                 }
             VStack(alignment: .leading, spacing: 4) {
-                DashboardFileLEDFillTitle(title: title, animate: animateTitle)
+                Text(title)
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .tracking(0.45)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text(category)
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .tracking(1.8)
@@ -2013,7 +1970,7 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: DashboardFileMetrics.rowHeight)
-        .background(Color.black.opacity(0.40), in: RoundedRectangle(cornerRadius: 18))
+        .background(Color.black.opacity(0.50), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -3064,6 +3021,8 @@ struct TeusChatView: View {
                         }.padding(16)
                     }
                     .background(canvas.ignoresSafeArea())
+                    .toolbarBackground(canvas, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
                     .navigationTitle("Informações do grupo")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
@@ -3150,7 +3109,7 @@ struct TeusChatView: View {
                             ProgressView().tint(accent)
                             Text("Salvando alterações…").font(.subheadline)
                         }
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityLabel("Salvando alterações")
                     }
@@ -3169,12 +3128,12 @@ struct TeusChatView: View {
                                 .accessibilityHidden(true)
                             Text(model.chatClosed ? "Fechado para clientes" : "Aberto para clientes")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(ink)
                             Spacer(minLength: 0)
                         }
                         Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
                             .font(.caption)
-                            .foregroundStyle(Color.white.opacity(0.65))
+                            .foregroundStyle(ink.opacity(0.65))
                             .fixedSize(horizontal: false, vertical: true)
                         adminActionButton(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
                                           icon: model.chatClosed ? "lock.open.fill" : "lock.fill",
@@ -3190,7 +3149,7 @@ struct TeusChatView: View {
                             Task { await model.updateNotice(adminPin, closed: model.chatClosed) }
                         }
                         .accessibilityIdentifier("chat.admin.pin")
-                        adminActionButton("Remover aviso", icon: "pin.slash", tint: .white) {
+                        adminActionButton("Remover aviso", icon: "pin.slash", tint: ink) {
                             Task { if await model.updateNotice("", closed: model.chatClosed) { adminPin = "" } }
                         }
                         .accessibilityIdentifier("chat.admin.unpin")
@@ -3206,20 +3165,20 @@ struct TeusChatView: View {
                     }
 
                     adminSection("Moderação de usuários", icon: "person.2.fill") {
-                        adminActionButton("Atualizar usuários", icon: "arrow.clockwise", tint: .white) {
+                        adminActionButton("Atualizar usuários", icon: "arrow.clockwise", tint: ink) {
                             Task { await model.loadAdminUsers() }
                         }
                         .accessibilityIdentifier("chat.admin.refreshUsers")
                         if model.adminUsers.isEmpty {
                             Text("Nenhum usuário listado.")
                                 .font(.caption)
-                                .foregroundStyle(Color.white.opacity(0.65))
+                                .foregroundStyle(ink.opacity(0.65))
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 6)
                         } else {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(model.adminUsers) { user in
-                                    Divider().overlay(Color.white.opacity(0.12))
+                                    Divider().overlay(ink.opacity(0.06))
                                     adminUserRow(user)
                                         .padding(.vertical, 12)
                                 }
@@ -3238,14 +3197,15 @@ struct TeusChatView: View {
             } else {
                 Text("Acesso exclusivo para administradores.")
                     .font(.subheadline)
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(ink.opacity(0.65))
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(24)
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.black.ignoresSafeArea())
-        .environment(\.colorScheme, .dark)
+        .background(canvas.ignoresSafeArea())
+        .toolbarBackground(canvas, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("Administração")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -3268,25 +3228,25 @@ struct TeusChatView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: icon)
                 .font(.headline)
-                .foregroundStyle(Color.white)
+                .foregroundStyle(ink)
                 .accessibilityAddTraits(.isHeader)
             content()
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color(white: 0.16), lineWidth: 0.75).allowsHitTesting(false) }
+        .background(bubble, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(ink.opacity(0.12), lineWidth: 0.75).allowsHitTesting(false) }
     }
 
     private func adminTextField(_ title: String, text: Binding<String>) -> some View {
         TextField(title, text: text, axis: .vertical)
             .font(.body)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(ink)
             .lineLimit(2...5)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(white: 0.19), lineWidth: 0.75).allowsHitTesting(false) }
+            .background(canvas, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink.opacity(0.16), lineWidth: 0.75).allowsHitTesting(false) }
             .disabled(model.sending)
     }
 
@@ -3305,14 +3265,14 @@ struct TeusChatView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(primary ? Color.white : color)
+            .foregroundStyle(primary ? ink : color)
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 46)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
+            .background(canvas, in: RoundedRectangle(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(primary ? accent.opacity(0.65) : Color(white: 0.19), lineWidth: 0.75)
+                    .strokeBorder(primary ? accent.opacity(0.65) : ink.opacity(0.16), lineWidth: 0.75)
                     .allowsHitTesting(false)
             }
             .contentShape(RoundedRectangle(cornerRadius: 10))
@@ -3331,7 +3291,7 @@ struct TeusChatView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(user.name)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(banned ? "Banido" : muted ? "Silenciado" : "Liberado")
                         .font(.caption.weight(.medium))

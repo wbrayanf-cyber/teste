@@ -460,9 +460,8 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 
     private var loginScreen: some View {
-        GeometryReader { geometry in
-            // The counter is a fixed footer, outside the form's scroll view.
-            VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
+            GeometryReader { geometry in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
                         VStack(spacing: 9) {
@@ -496,14 +495,19 @@ struct LicenseGateCloudflare<Content: View>: View {
                            alignment: .top)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .padding(.bottom, 56)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
 
+            // The fixed footer uses the device's bottom safe area, not the keyboard safe area.
+            // When the keyboard is shown it covers the badge instead of pushing it upward.
+            GeometryReader { _ in
                 holidayActivityBadge
                     .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottom)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .allowsHitTesting(false)
         }
         .background { ApprovedForestBackground() }
         .preferredColorScheme(.dark)
