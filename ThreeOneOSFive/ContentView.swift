@@ -40,7 +40,7 @@ private struct DashboardActiveUsersHeader: View {
     @Environment(\.licenseActiveUsers) private var licenseActiveUsers
 
     var body: some View {
-        ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter")
+        ExternalActiveUsersBadge(count: licenseActiveUsers, identifier: "topActiveUsersCounter", useStatusDot: true)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
@@ -187,45 +187,6 @@ private struct CategoryActionButtonStyle: ButtonStyle {
     }
 }
 
-// Equal measured status-card widths and heights, independent of their labels.
-private struct EqualStatusCardGrid: Layout {
-    private let spacing: CGFloat = 8
-    private let minimumCardHeight: CGFloat = 54
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let width: CGFloat
-        if let proposedWidth = proposal.width, proposedWidth.isFinite {
-            width = max(0, proposedWidth)
-        } else {
-            let idealCardWidth = subviews.map { $0.sizeThatFits(.unspecified).width }
-                .filter { $0.isFinite }.max() ?? 0
-            width = idealCardWidth * 2 + spacing
-        }
-        let cardWidth = max(0, (width - spacing) / 2)
-        let cardProposal = ProposedViewSize(width: cardWidth, height: nil)
-        let cardHeight = max(minimumCardHeight,
-                             subviews.map { $0.sizeThatFits(cardProposal).height }
-                                 .filter { $0.isFinite }.max() ?? 0)
-        let rows = (subviews.count + 1) / 2
-        return CGSize(width: width,
-                      height: CGFloat(rows) * cardHeight + CGFloat(max(0, rows - 1)) * spacing)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rows = (subviews.count + 1) / 2
-        guard rows > 0 else { return }
-        let cardWidth = max(0, (bounds.width - spacing) / 2)
-        let cardHeight = max(0, (bounds.height - CGFloat(rows - 1) * spacing) / CGFloat(rows))
-        let cardProposal = ProposedViewSize(width: cardWidth, height: cardHeight)
-        for (index, card) in subviews.enumerated() {
-            card.place(at: CGPoint(x: bounds.minX + CGFloat(index % 2) * (cardWidth + spacing),
-                                    y: bounds.minY + CGFloat(index / 2) * (cardHeight + spacing)),
-                       anchor: .topLeading, proposal: cardProposal)
-        }
-    }
-}
-
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
     @Environment(\.licenseExpiry) private var licenseExpiry
@@ -262,84 +223,53 @@ private struct RoyalDashboardView: View {
         return names[identifier] ?? identifier
     }()
 
-    private func infoTile(_ symbol: String, tint: Color, size: CGFloat = 34) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7)
-                    .strokeBorder(dashboardOutline.opacity(0.75), lineWidth: 0.65)
-            }
-            .accessibilityHidden(true)
+    private func infoRow(_ icon: String, label: String, value: String,
+                         tint: Color, color: Color = .white) -> some View {
+        HStack(spacing: 8) {
+            Text(label.uppercased())
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color(white: 0.68))
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(value)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+        }
+        .frame(minHeight: 36)
+        .accessibilityElement(children: .combine)
     }
 
-    // The actual device and license values are unchanged; only their layout changes.
-    private func infoRow(_ icon: String, label: String, value: String,
-                         tint: Color, color: Color = .white,
-                         compactValue: Bool = false) -> some View {
-        HStack(spacing: 6) {
-            infoTile(icon, tint: tint, size: 26)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(label.uppercased())
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .tracking(0.8)
-                    .foregroundStyle(Color(white: 0.82))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-
-                Text(value)
-                    .font(.system(size: compactValue ? 10 : 12, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(color)
-                    .lineLimit(compactValue ? 1 : 2)
-                    .minimumScaleFactor(compactValue ? 0.68 : 0.74)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .shadow(color: Color.black.opacity(0.65), radius: 1, x: 0, y: 1)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 11)
-                .fill(Color.black.opacity(0.50))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(dashboardOutline, lineWidth: 0.9)
-        }
-        .overlay(alignment: .leading) {
-            Capsule()
-                .fill(tint)
-                .frame(width: 2, height: 22)
-                .shadow(color: tint.opacity(0.28), radius: 5)
-                .padding(.leading, 1)
-                .accessibilityHidden(true)
-        }
-        .accessibilityElement(children: .combine)
+    private var statusDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.14))
+            .frame(height: 0.5)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private var remainingDaysRow: some View {
         if licenseIsLifetime {
-            infoRow("key.fill", label: "Licença", value: "Vitalícia", tint: Color(red: 1, green: 0.78, blue: 0.15), color: .green)
+            infoRow("key.fill", label: "Validade", value: "Vitalícia", tint: Color(red: 1, green: 0.78, blue: 0.15), color: .green)
         } else if let deadline = licenseExpiry {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                // Keep the complete countdown on one line in the license tile.
+                // Show the countdown on one line without a minutes field.
+                // Seconds include the entire remainder of the current hour.
                 let remaining = seconds <= 0 ? "Expirada" :
-                    String(format: "%02dD %02dH %02dM %02dS",
-                           seconds / 86400, (seconds % 86400) / 3600,
-                           (seconds % 3600) / 60, seconds % 60)
-                infoRow("key.fill", label: "Licença", value: remaining, tint: Color(red: 1, green: 0.78, blue: 0.15),
-                        color: seconds <= 86400 ? .red : .green,
-                        compactValue: seconds > 0)
+                    String(format: "%dd %02dh %02ds", seconds / 86400,
+                           (seconds % 86400) / 3600, seconds % 3600)
+                infoRow("key.fill", label: "Validade", value: remaining, tint: Color(red: 1, green: 0.78, blue: 0.15),
+                        color: seconds <= 86400 ? .red : .green)
             }
         } else {
-            infoRow("key.fill", label: "Licença", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
+            infoRow("key.fill", label: "Validade", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
         }
     }
 
@@ -370,22 +300,36 @@ private struct RoyalDashboardView: View {
 
     private var deviceInfoList: some View {
         let supported = dispositivoSuportado
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionHeading("STATUS DO IPHONE", icon: "iphone")
-
-            EqualStatusCardGrid {
-                infoRow("apple.logo", label: "iOS", value: AppInfo.osVersion, tint: .red)
-                infoRow("iphone", label: "Dispositivo", value: Self.phoneModelName, tint: .red)
-                infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
-                        label: "Suporte", value: supported ? "Suportado" : "Não suportado",
-                        tint: supported ? .green : .red, color: supported ? .green : .red)
-                remainingDaysRow
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "iphone")
+                    .font(.system(size: 18, weight: .medium))
+                    .accessibilityHidden(true)
+                Text(Self.phoneModelName)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                Spacer(minLength: 8)
+                Text("iOS \(AppInfo.osVersion)")
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
             }
+            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white)
+            .frame(minHeight: 40)
+            .accessibilityElement(children: .combine)
+            statusDivider
+            infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
+                    label: "Suporte", value: supported ? "Suportado" : "Não suportado",
+                    tint: supported ? .green : .red, color: supported ? .green : .red)
+            statusDivider
+            remainingDaysRow
         }
-        .padding(7)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 18)
+            RoundedRectangle(cornerRadius: 16)
                 .fill(Color.black.opacity(0.12))
         }
         .accessibilityIdentifier("dashboardStatusSection")
@@ -523,8 +467,8 @@ private struct RoyalDashboardView: View {
             VStack(alignment: .leading, spacing: 16) {
                 deviceInfoList
                     .overlay {
-                        RoundedRectangle(cornerRadius: 18)
-                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(Color.red.opacity(0.75), lineWidth: 0.65)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -1873,20 +1817,18 @@ private struct CommunityLinksButton: View {
 
     @State private var showing = false
     private let crimson = Color(red: 0.87, green: 0.035, blue: 0.105)
-    private let youtubeRed = Color(red: 1, green: 0.12, blue: 0.16)
     private let whatsappGreen = Color(red: 0.15, green: 0.82, blue: 0.40)
 
-    // Add the user's YouTube URLs here once supplied. An empty list never opens a fake link.
-    private let tutorials: [ResourceLink] = []
     private let groups: [ResourceLink] = [
-        ResourceLink(title: "Grupo de chat", icon: "person.3.fill", destination: "https://chat.whatsapp.com/GqofVhibOEC5xQOHjH9a17?s=cl&p=i&iam=2")
+        ResourceLink(title: "Grupo de chat", icon: "person.3.fill", destination: "https://chat.whatsapp.com/GqofVhibOEC5xQOHjH9a17?s=cl&p=i&iam=2"),
+        ResourceLink(title: "Canal de atualizações", icon: "megaphone.fill", destination: "https://whatsapp.com/channel/0029VbDxKHz11ulJbTQFFV0P")
     ]
 
     var body: some View {
         Button { showing = true } label: {
             HStack(spacing: 9) {
-                Image(systemName: "headphones").font(.system(size: 15, weight: .semibold))
-                Text("Tutoriais e Grupos").font(.system(size: 14, weight: .semibold, design: .rounded))
+                Image(systemName: "person.3.fill").font(.system(size: 15, weight: .semibold))
+                Text("Meus grupos").font(.system(size: 14, weight: .semibold, design: .rounded))
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.up").font(.system(size: 10, weight: .bold))
             }
@@ -1904,7 +1846,7 @@ private struct CommunityLinksButton: View {
         .sheet(isPresented: $showing) {
             VStack(spacing: 12) {
                 HStack {
-                    Text("Tutoriais e Grupos")
+                    Text("Meus grupos")
                         .font(.system(.title3, design: .rounded).weight(.bold))
                         .foregroundStyle(.white)
                     Spacer()
@@ -1923,12 +1865,7 @@ private struct CommunityLinksButton: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if !tutorials.isEmpty {
-                            resourceSection(title: "Tutoriais", icon: "play.rectangle.fill",
-                                            platform: "YouTube", tint: youtubeRed, items: tutorials,
-                                            emptyMessage: "Nenhum tutorial cadastrado.")
-                        }
-                        resourceSection(title: "Meus grupos", icon: "person.3.fill",
+                        resourceSection(icon: "person.3.fill",
                                         platform: "WhatsApp", tint: whatsappGreen, items: groups,
                                         emptyMessage: "Nenhum grupo cadastrado.")
                     }
@@ -1944,14 +1881,9 @@ private struct CommunityLinksButton: View {
         }
     }
 
-    private func resourceSection(title: String, icon: String, platform: String,
+    private func resourceSection(icon: String, platform: String,
                                  tint: Color, items: [ResourceLink], emptyMessage: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(title, systemImage: icon)
-                .font(.system(.subheadline, design: .rounded).weight(.bold))
-                .foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-
             if items.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: icon)
@@ -2203,14 +2135,22 @@ private struct CatalogSkinIcon: View, Equatable {
 struct ExternalActiveUsersBadge: View {
     let count: String
     let identifier: String
+    var useStatusDot = false
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 12, weight: .bold))
-                .rotationEffect(.degrees(-45))
-                .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
-                .accessibilityHidden(true)
+            if useStatusDot {
+                Circle()
+                    .fill(Color(red: 0.24, green: 0.82, blue: 0.37))
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .rotationEffect(.degrees(-45))
+                    .foregroundStyle(Color(red: 0.24, green: 0.82, blue: 0.37))
+                    .accessibilityHidden(true)
+            }
             Text(count)
                 .font(.system(size: 13, weight: .heavy, design: .rounded))
                 .monospacedDigit()
@@ -2225,7 +2165,7 @@ struct ExternalActiveUsersBadge: View {
         .padding(.horizontal, 7)
         .frame(width: 108, height: 26)
         .background(Capsule().fill(Color(white: 0.105)))
-        .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: 1) }
+        .overlay { Capsule().strokeBorder(Color(white: 0.22), lineWidth: useStatusDot ? 0.5 : 1) }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
@@ -2716,6 +2656,35 @@ private struct TCPhotoRow: View {
     }
 }
 
+// A static, monochrome emoji wallpaper; no timers, animations or touch handling.
+private struct TCEmojiWallpaper: View {
+    private let symbols = ["😀", "😎", "💬", "🔥", "🎮", "⚡", "🚀", "👑", "🎧", "💎", "✨", "😂"]
+
+    var body: some View {
+        Canvas { context, size in
+            let step: CGFloat = 66
+            let rows = Int(ceil(size.height / step)) + 1
+            let columns = Int(ceil(size.width / step)) + 1
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    let index = (row * 7 + column * 5) % symbols.count
+                    let x = CGFloat(column) * step + (row.isMultiple(of: 2) ? 17 : 47)
+                    let y = CGFloat(row) * step + 30 + CGFloat((column * 3 + row) % 5 - 2) * 3
+                    var tile = context
+                    tile.translateBy(x: x, y: y)
+                    tile.rotate(by: .degrees(Double((row * 3 + column * 2) % 7 - 3) * 7))
+                    let glyph = tile.resolve(Text(symbols[index]).font(.system(size: 24)))
+                    tile.draw(glyph, at: .zero)
+                }
+            }
+        }
+        .saturation(0)
+        .opacity(0.13)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct TeusChatView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var adminDynamicType
@@ -2924,7 +2893,7 @@ struct TeusChatView: View {
                         Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(Color.white)
                         Text(model.pin).font(.subheadline).foregroundStyle(Color.white).frame(maxWidth:.infinity,alignment:.leading)
                     }
-                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(externalThinOutline,lineWidth:0.9)).padding(.horizontal,12).padding(.top,8)
+                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(Color.red,lineWidth:0.9)).padding(.horizontal,12).padding(.top,8)
             }
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
             if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
@@ -3012,6 +2981,8 @@ struct TeusChatView: View {
                 // Preserve the existing light-theme option and readable dark text.
                 if useLight {
                     Color.white.opacity(0.76).ignoresSafeArea()
+                } else {
+                    TCEmojiWallpaper().ignoresSafeArea()
                 }
             }
             .allowsHitTesting(false)

@@ -705,15 +705,6 @@ struct LicenseGateCloudflare<Content: View>: View {
         .padding(.top, cardTopInset)
         .padding(.bottom, cardBottomInset)
         .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 22)
-                .fill(Color.black.opacity(0.58))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(externalThinOutline, lineWidth: 0.9)
-                .allowsHitTesting(false)
-        }
 
     }
 
