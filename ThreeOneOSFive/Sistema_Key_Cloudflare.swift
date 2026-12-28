@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AVFoundation
 
 extension Notification.Name {
     static let sync3105CatalogChanged = Notification.Name("3105.catalog.changed")
@@ -509,7 +510,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .allowsHitTesting(false)
         }
-        .background { ForestVisualTheme(screen: .login) }
+        .background { ApprovedForestBackground() }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
@@ -639,7 +640,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         Text("Adquirir acesso")
                             .font(.system(size: 13, weight: .semibold))
                     }
-                    .foregroundStyle(Color(red: 1, green: 0.76, blue: 0.77))
+                    .foregroundStyle(Color(red: 0.20, green: 0.83, blue: 0.40))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -654,7 +655,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         .frame(maxWidth: .infinity)
         .background {
             RoundedRectangle(cornerRadius: 22)
-                .fill(Color(white: 0.075).opacity(0.64))
+                .fill(Color.black.opacity(0.58))
         }
         .overlay {
             RoundedRectangle(cornerRadius: 22)
@@ -932,150 +933,114 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 }
 
-// Decorative, self-contained theme. It has no network, filesystem or device-access logic.
-public struct ForestVisualTheme: View {
-    public enum Screen: Equatable {
-        case login
-        case files
-    }
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// Decorative, local animated background. It never intercepts touches.
+/// Add the bundled movie and ForestBackdrop asset to your app target.
+@MainActor
+public struct ApprovedForestBackground: View {
     @Environment(\.scenePhase) private var scenePhase
-    private let screen: Screen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let isVisible: Bool
 
-    public init(screen: Screen = .login) {
-        self.screen = screen
+    public init(isVisible: Bool = true) {
+        self.isVisible = isVisible
     }
 
     public var body: some View {
         GeometryReader { proxy in
-            let size = proxy.size
             ZStack {
                 Color.black
                 Image("ForestBackdrop")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: size.width, height: size.height)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
 
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || scenePhase != .active)) { timeline in
-                    let elapsed = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { context, canvas in
-                        drawMoon(in: context, size: canvas, time: elapsed)
-                        drawCanopy(in: context, size: canvas, time: elapsed)
-                        drawFallingLeaves(in: context, size: canvas, time: elapsed)
-                    }
+                if !reduceMotion, isVisible,
+                   let url = Bundle.main.url(forResource: "Floresta_Fluxo_Continuo",
+                                             withExtension: "mp4") {
+                    ForestMovieSurface(
+                        url: url,
+                        shouldPlay: scenePhase == .active
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
                 }
 
-                // Keep the original screen controls readable, without adding opaque cards.
+                // Preserve the current login's readability without replacing the video.
                 LinearGradient(
-                    colors: [Color.black.opacity(screen == .files ? 0.44 : 0.12),
-                             Color.black.opacity(screen == .files ? 0.68 : 0.35),
-                             Color.black.opacity(screen == .files ? 0.55 : 0.18)],
+                    colors: [Color.black.opacity(0.12), Color.black.opacity(0.35),
+                             Color.black.opacity(0.18)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
+            .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
 
-    // Position relative to the original artwork after aspect-fill cropping.
-    private func artworkPoint(_ x: CGFloat, _ y: CGFloat, in size: CGSize) -> CGPoint {
-        let source = CGSize(width: 852, height: 1846)
-        let scale = max(size.width / source.width, size.height / source.height)
-        return CGPoint(x: (size.width - source.width * scale) * 0.5 + x * scale,
-                       y: (size.height - source.height * scale) * 0.5 + y * scale)
-    }
+@MainActor
+private final class ForestPlayerSurface: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
 
-    private func drawMoon(in context: GraphicsContext, size: CGSize, time: Double) {
-        let center = artworkPoint(670, 195, in: size)
-        let radius = max(size.width / 852, size.height / 1846) * 110
-        let intensity = 0.14 + 0.07 * sin(time * 1.3)
-        let region = CGRect(x: center.x - radius * 1.6, y: center.y - radius * 1.6,
-                            width: radius * 3.2, height: radius * 3.2)
-        context.fill(Path(ellipseIn: region), with: .radialGradient(
-            Gradient(colors: [.red.opacity(intensity), .red.opacity(intensity * 0.32), .clear]),
-            center: center, startRadius: radius * 0.25, endRadius: radius * 1.6
-        ))
-    }
+@MainActor
+private struct ForestMovieSurface: UIViewRepresentable {
+    let url: URL
+    let shouldPlay: Bool
 
-    private func leafPath(at p: CGPoint, length: CGFloat, width: CGFloat, angle: Double) -> Path {
-        var leaf = Path()
-        leaf.move(to: CGPoint(x: -length * 0.54, y: 0))
-        leaf.addQuadCurve(to: CGPoint(x: length * 0.54, y: 0),
-                          control: CGPoint(x: -length * 0.04, y: -width))
-        leaf.addQuadCurve(to: CGPoint(x: -length * 0.54, y: 0),
-                          control: CGPoint(x: length * 0.08, y: width))
-        leaf.closeSubpath()
-        let transform = CGAffineTransform(rotationAngle: CGFloat(angle))
-            .concatenating(CGAffineTransform(translationX: p.x, y: p.y))
-        return leaf.applying(transform)
-    }
+    final class Coordinator {
+        // Keep the looper alive for the entire visible lifetime of the view.
+        let player = AVQueuePlayer()
+        private var looper: AVPlayerLooper?
 
-    // A small foreground canopy. Each branch pivots as one rigid shape:
-    // no warping, stretching, or transformation of the background image.
-    private func drawCanopy(in context: GraphicsContext, size: CGSize, time: Double) {
-        let specs: [(CGPoint, CGFloat, CGFloat, Double)] = [
-            (CGPoint(x: -size.width * 0.065, y: size.height * 0.19), size.width * 0.25, 1, 0.2),
-            (CGPoint(x: size.width * 1.04, y: size.height * 0.36), size.width * 0.22, -1, 2.0),
-            (CGPoint(x: -size.width * 0.04, y: size.height * 0.65), size.width * 0.23, 1, 4.1)
-        ]
-        for (anchor, length, direction, phase) in specs {
-            var local = context
-            local.translateBy(x: anchor.x, y: anchor.y)
-            local.rotate(by: .radians(0.045 * sin(time * 1.65 + phase)))
-            local.scaleBy(x: direction, y: 1)
-            var twig = Path()
-            twig.move(to: .zero)
-            twig.addQuadCurve(to: CGPoint(x: length, y: -length * 0.23),
-                              control: CGPoint(x: length * 0.46, y: length * 0.08))
-            local.stroke(twig, with: .color(Color(red: 0.055, green: 0.018, blue: 0.014)),
-                         style: StrokeStyle(lineWidth: max(1.2, length * 0.026), lineCap: .round))
-            for index in 0..<9 {
-                let t = CGFloat(index + 1) / 10
-                let stem = CGPoint(x: length * t, y: length * (-0.23 * t * t + 0.06 * sin(t * .pi)))
-                let side: CGFloat = index.isMultiple(of: 2) ? -1 : 1
-                let tip = CGPoint(x: stem.x + length * 0.11, y: stem.y + side * length * (0.09 + 0.05 * t))
-                var branch = Path()
-                branch.move(to: stem)
-                branch.addLine(to: tip)
-                local.stroke(branch, with: .color(Color(red: 0.09, green: 0.021, blue: 0.018)),
-                             lineWidth: max(0.6, length * 0.010))
-                let red = 0.26 + 0.12 * Double(index % 3)
-                let color = Color(red: red, green: 0.032, blue: 0.018).opacity(0.8)
-                local.fill(leafPath(at: tip, length: length * 0.115, width: length * 0.04,
-                                    angle: Double(side) * 0.75),
-                           with: .color(color))
+        init(url: URL) {
+            player.isMuted = true
+            player.preventsDisplaySleepDuringVideoPlayback = false
+            looper = AVPlayerLooper(player: player,
+                                   templateItem: AVPlayerItem(url: url))
+        }
+
+        func setPlaying(_ playing: Bool) {
+            if playing {
+                if player.rate == 0 { player.play() }
+            } else {
+                player.pause()
             }
         }
+
+        func stop() {
+            player.pause()
+            looper?.disableLooping()
+            looper = nil
+            player.removeAllItems()
+        }
     }
 
-    // Deterministic trajectories: no timer-driven state, no spawning allocations;
-    // leaves descend continuously, drift sideways and rotate without changing shape.
-    private func drawFallingLeaves(in context: GraphicsContext, size: CGSize, time: Double) {
-        guard size.width > 0, size.height > 0 else { return }
-        let count = screen == .files ? 13 : 24
-        let unit = min(size.width, size.height)
-        for index in 0..<count {
-            let seed = Double(index + 1)
-            let speed = 0.055 + 0.012 * Double(index % 5)
-            let progress = (time * speed + seed * 0.61803398875).truncatingRemainder(dividingBy: 1)
-            let y = (CGFloat(progress) * 1.18 - 0.09) * size.height
-            let xBase = CGFloat((seed * 0.38196601125).truncatingRemainder(dividingBy: 1))
-            let drift = CGFloat(sin(time * 1.05 + seed * 2.1)) * unit * 0.055
-            let x = xBase * size.width + drift
-            let length = unit * (0.016 + CGFloat(index % 4) * 0.005)
-            let angle = time * (index.isMultiple(of: 2) ? 0.65 : -0.47) + seed
-            let alpha = min(0.78, max(0, min(progress * 6, (1 - progress) * 6)))
-            let color = Color(red: 0.65 + 0.07 * Double(index % 3),
-                              green: 0.065, blue: 0.035).opacity(alpha)
-            let shape = leafPath(at: CGPoint(x: x, y: y), length: length,
-                                 width: length * 0.32, angle: angle)
-            context.fill(shape, with: .color(color))
-        }
+    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
+
+    func makeUIView(context: Context) -> ForestPlayerSurface {
+        let view = ForestPlayerSurface()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        view.videoLayer.videoGravity = .resizeAspectFill
+        view.videoLayer.player = context.coordinator.player
+        context.coordinator.setPlaying(shouldPlay)
+        return view
+    }
+
+    func updateUIView(_ uiView: ForestPlayerSurface, context: Context) {
+        context.coordinator.setPlaying(shouldPlay)
+    }
+
+    static func dismantleUIView(_ uiView: ForestPlayerSurface,
+                                coordinator: Coordinator) {
+        coordinator.stop()
+        uiView.videoLayer.player = nil
     }
 }
 

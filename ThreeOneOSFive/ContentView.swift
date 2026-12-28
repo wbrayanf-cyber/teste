@@ -45,7 +45,8 @@ private struct DashboardActiveUsersHeader: View {
     }
 }
 
-// Native compositing keeps the LED off the SwiftUI view update loop.
+// A thin static outline plus a clock-driven highlight following the actual
+// rounded path. The wrap is drawn as two segments so the light never vanishes.
 private struct DashboardLEDBorder: View {
     let active: Bool
     let animated: Bool
@@ -56,8 +57,28 @@ private struct DashboardLEDBorder: View {
             RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : dashboardFileOutline,
                               lineWidth: 0.9)
-            if animated && visible {
-                DashboardNativeLEDStroke(active: active)
+
+            if animated {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !visible)) { timeline in
+                    let phase = CGFloat((timeline.date.timeIntervalSinceReferenceDate / 3.2)
+                        .truncatingRemainder(dividingBy: 1.0))
+                    Canvas { context, size in
+                        guard size.width > 4, size.height > 4 else { return }
+                        let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+                        let border = RoundedRectangle(cornerRadius: 17).path(in: rect)
+
+                        var glow = context
+                        glow.addFilter(.blur(radius: 1.5))
+                        drawSegment(path: border, head: phase, length: 0.125,
+                                    in: glow, color: Color.red.opacity(0.75), width: 2.5)
+                        drawSegment(path: border, head: phase, length: 0.105,
+                                    in: context, color: Color(red: 0.82, green: 0.025, blue: 0.09), width: 1.1)
+                        drawSegment(path: border, head: phase, length: 0.043,
+                                    in: context, color: Color(red: 1, green: 0.13, blue: 0.20), width: 1.4)
+                        drawSegment(path: border, head: phase, length: 0.013,
+                                    in: context, color: Color(red: 1, green: 0.68, blue: 0.70), width: 1.5)
+                    }
+                }
             }
         }
         .onAppear { visible = true }
@@ -65,108 +86,23 @@ private struct DashboardLEDBorder: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-}
 
-private struct DashboardNativeLEDStroke: UIViewRepresentable {
-    let active: Bool
-
-    func makeUIView(context: Context) -> DashboardLEDLayerView {
-        let view = DashboardLEDLayerView(frame: .zero)
-        view.configure(active: active)
-        return view
+    private func drawSegment(path: Path, head: CGFloat, length: CGFloat,
+                             in context: GraphicsContext, color: Color, width: CGFloat) {
+        let start = head - length
+        let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
+        if start < 0 {
+            context.stroke(path.trimmedPath(from: 1 + start, to: 1),
+                           with: .color(color), style: style)
+            if head > 0 {
+                context.stroke(path.trimmedPath(from: 0, to: head),
+                               with: .color(color), style: style)
+            }
+        } else {
+            context.stroke(path.trimmedPath(from: start, to: head),
+                           with: .color(color), style: style)
+        }
     }
-
-    func updateUIView(_ uiView: DashboardLEDLayerView, context: Context) {
-        uiView.configure(active: active)
-    }
-
-    static func dismantleUIView(_ uiView: DashboardLEDLayerView, coordinator: ()) {
-        uiView.stopLED()
-    }
-}
-
-private final class DashboardLEDLayerView: UIView {
-    private let borderContainer = CALayer()
-    private let gradient = CAGradientLayer()
-    private let outline = CAShapeLayer()
-    private var configuredActive: Bool?
-    private let animationKey = "dashboard-led"
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isOpaque = false
-        isUserInteractionEnabled = false
-        backgroundColor = .clear
-        gradient.type = .conic
-        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
-        gradient.endPoint = CGPoint(x: 0.5, y: 0)
-        gradient.locations = [0, 0.64, 0.73, 0.81, 0.85, 0.87, 0.90, 0.95, 1]
-        outline.fillColor = UIColor.clear.cgColor
-        outline.strokeColor = UIColor.white.cgColor
-        outline.lineWidth = 1.0
-        borderContainer.mask = outline
-        borderContainer.addSublayer(gradient)
-        layer.addSublayer(borderContainer)
-    }
-
-    required init?(coder: NSCoder) { fatalError("DashboardLEDLayerView is programmatic") }
-
-    func configure(active: Bool) {
-        guard configuredActive != active else { return }
-        configuredActive = active
-        let base = UIColor.clear
-        let highlight = UIColor(red: active ? 0.48 : 0.35, green: 0.07, blue: 0.12, alpha: 1)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        gradient.colors = [
-            base.cgColor, base.cgColor,
-            highlight.withAlphaComponent(0.25).cgColor,
-            highlight.withAlphaComponent(0.85).cgColor,
-            highlight.cgColor,
-            UIColor(red: active ? 0.60 : 0.45, green: 0.09, blue: 0.14, alpha: 1).cgColor,
-            highlight.cgColor,
-            highlight.withAlphaComponent(0.20).cgColor,
-            base.cgColor
-        ]
-        CATransaction.commit()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard bounds.width > 2, bounds.height > 2 else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        borderContainer.frame = bounds
-        outline.frame = borderContainer.bounds
-        outline.path = UIBezierPath(roundedRect: borderContainer.bounds.insetBy(dx: 0.5, dy: 0.5),
-                                    cornerRadius: 17.5).cgPath
-        let side = hypot(bounds.width, bounds.height) + 2
-        gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        gradient.position = CGPoint(x: borderContainer.bounds.midX, y: borderContainer.bounds.midY)
-        CATransaction.commit()
-        startLEDIfNeeded()
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window == nil { stopLED() } else { startLEDIfNeeded() }
-    }
-
-    private func startLEDIfNeeded() {
-        guard window != nil, bounds.width > 2, bounds.height > 2,
-              gradient.animation(forKey: animationKey) == nil else { return }
-        let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
-        rotation.fromValue = 0
-        rotation.toValue = Double.pi * 2
-        rotation.duration = 3.5
-        rotation.repeatCount = .infinity
-        rotation.timingFunction = CAMediaTimingFunction(name: .linear)
-        rotation.beginTime = gradient.convertTime(CACurrentMediaTime(), from: nil)
-            - CACurrentMediaTime().truncatingRemainder(dividingBy: rotation.duration)
-        gradient.add(rotation, forKey: animationKey)
-    }
-
-    func stopLED() { gradient.removeAnimation(forKey: animationKey) }
 }
 
 private struct CategoryActionButtonStyle: ButtonStyle {
@@ -383,12 +319,7 @@ private struct RoyalDashboardView: View {
             RoundedRectangle(cornerRadius: 18)
                 .fill(Color.black.opacity(0.12))
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .accessibilityIdentifier("dashboardStatusSection")
     }
 
     @State private var catalogRefreshPending = true
@@ -521,10 +452,19 @@ private struct RoyalDashboardView: View {
         // the status, tabs and files all move together. No pinned section headers.
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 16) {
-                deviceInfoList
-                    .padding(.top, 43)
-
-                catalogPanel
+                VStack(spacing: 12) {
+                    deviceInfoList
+                    catalogPanel
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18)
+                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .padding(.top, 43)
+                .accessibilityIdentifier("dashboardUnifiedPanel")
 
                 CommunityLinksButton().padding(.top, 3)
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -630,18 +570,14 @@ private struct RoyalDashboardView: View {
     }
 
     private var catalogPanel: some View {
-        // Two independent sections below the separately outlined status grid.
-        VStack(spacing: 16) {
-            middleCategoryBar
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18)
-                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                .accessibilityIdentifier("dashboardTabsSection")
+        VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionHeading("CATEGORIAS", icon: "square.grid.2x2.fill")
+                middleCategoryBar
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("dashboardTabsSection")
 
             VStack(alignment: .leading, spacing: 16) {
                 categoryPanel
@@ -653,12 +589,6 @@ private struct RoyalDashboardView: View {
             .padding(.top, 8)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay {
-                RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
             .accessibilityIdentifier("dashboardFilesSection")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1887,7 +1817,7 @@ private struct CommunityLinksButton: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 40)
+            .frame(maxWidth: .infinity, minHeight: 46)
             .background(LinearGradient(colors: [crimson.opacity(0.85), Color(red: 0.58, green: 0.01, blue: 0.06).opacity(0.85)],
                                        startPoint: .leading, endPoint: .trailing),
                         in: RoundedRectangle(cornerRadius: 11))
@@ -2048,12 +1978,6 @@ private struct DashboardFileRowContent: View, Equatable {
                 .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon,
                        height: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon)
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: texture ? 13 : 12)
-                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .heavy, design: .rounded))
@@ -2877,7 +2801,6 @@ struct TeusChatView: View {
         }
         .foregroundStyle(ink).padding(.horizontal,12).padding(.vertical,9)
         .background(useLight ? Color.white : Color(white:0.035))
-        .overlay(alignment:.bottom) { Rectangle().fill(externalThinOutline).frame(height: 0.9) }
     }
 
     private var conversation: some View {
@@ -2993,7 +2916,7 @@ struct TeusChatView: View {
                         } else {
                             Button { sendReply() } label: { Image(systemName:"paperplane.fill").font(.system(size:20,weight:.semibold)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(model.sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).accessibilityLabel("Enviar mensagem")
                         }
-                    }.padding(.horizontal,12).padding(.vertical,10).background(canvas).overlay(alignment:.top) { Rectangle().fill(externalThinOutline).frame(height: 0.9) }
+                    }.padding(.horizontal,12).padding(.vertical,10).background(canvas)
                 }
             }
             }
