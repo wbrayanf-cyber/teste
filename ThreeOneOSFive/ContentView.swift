@@ -729,6 +729,31 @@ private struct RoyalDashboardView: View {
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
+            if texture {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.red)
+                        .padding(.top, 1)
+                        .accessibilityHidden(true)
+                    Text("Apenas ative e mantenha ativado. Se o pacote do personagem não estiver baixado, a textura não funcionará.")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color(white: 0.80))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityIdentifier("textureInstructions")
+            }
             if ["FF NORMAL", "FF MAX", "HOLOGRAMA"].contains(selectedCategory) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.circle.fill")
@@ -736,7 +761,7 @@ private struct RoyalDashboardView: View {
                         .foregroundStyle(.red)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
-                    Text("Entre no jogo até 40%, volte aqui e ative o patch escolhido. Retorne ao jogo e espere chegar ao lobby; quando chegar, volte aqui, desative o patch e retorne ao jogo.")
+                    Text("Entre no jogo e aguarde até atingir 40%. Volte aqui e ative o patch desejado. Em seguida, retorne ao jogo e aguarde até chegar ao lobby. Quando chegar, volte aqui, desative o patch e retorne ao jogo.")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Color(white: 0.80))
                         .fixedSize(horizontal: false, vertical: true)
@@ -760,7 +785,7 @@ private struct RoyalDashboardView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
             } else if listedFiles.isEmpty {
-                Text("Nenhum arquivo disponível na aba \(selectedCategory).")
+                Text("Nenhum arquivo está disponível na aba \(selectedCategory).")
                     .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
@@ -969,7 +994,7 @@ private struct RoyalDashboardView: View {
                 await MainActor.run {
                     activationBusy = false
                     refreshAssetFiles()
-                    activationMessage = "Não foi possível desativar o arquivo: \(error.localizedDescription). O arquivo permanece marcado como ativo enquanto a restauração não for concluída."
+                    activationMessage = "Não foi possível desativar o arquivo: \(error.localizedDescription). O arquivo continuará marcado como ativo até que a restauração seja concluída."
                     showActivationMessage = true
                 }
             }
@@ -987,7 +1012,7 @@ private struct RoyalDashboardView: View {
         guard file.id.hasPrefix("project-") else { return }
         guard let item = patchStore.items.first(where: { "project-\($0.id)" == file.id }),
               let baseProject = item.project else {
-            activationMessage = "O arquivo ainda não está disponível na biblioteca."
+            activationMessage = "Este arquivo ainda não está disponível na biblioteca."
             showActivationMessage = true
             return
         }
@@ -1010,7 +1035,7 @@ private struct RoyalDashboardView: View {
                 await MainActor.run {
                     activationBusy = false
                     refreshAssetFiles()
-                    activationMessage = "Não foi possível ativar o arquivo: \(error.localizedDescription)"
+                    activationMessage = "Não foi possível ativar o arquivo: \(error.localizedDescription)."
                     showActivationMessage = true
                 }
             }
@@ -1101,7 +1126,7 @@ struct ChatGPTHomeView: View {
         ("folder", "Explorar arquivos", "Encontre arquivos e pastas"),
         ("square.grid.2x2", "Organizar projetos", "Acesse seus projetos"),
         ("paintpalette", "Personalizar", "Ajuste a interface"),
-        ("questionmark.circle", "Ajuda e suporte", "Veja opções de ajuda")
+        ("questionmark.circle", "Ajuda e suporte", "Confira as opções de ajuda")
     ]
 
     var body: some View {
@@ -1112,8 +1137,12 @@ struct ChatGPTHomeView: View {
                 else if selectedTab == 1 { exploreContent }
                 else { libraryContent }
             }
-            bottomBar
+            if !inputFocused {
+                bottomBar
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.easeInOut(duration: 0.18), value: inputFocused)
         .background(background.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .confirmationDialog("Adicionar", isPresented: $showAttachmentOptions, titleVisibility: .visible) {
@@ -1179,7 +1208,7 @@ struct ChatGPTHomeView: View {
     private var exploreContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Explore suas opções").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white)
+                Text("Explore as opções disponíveis").font(.system(size: 24, weight: .semibold)).foregroundStyle(.white)
                 ForEach(suggestions, id: \.0) { item in
                     Button {
                         selectedTab = 0
@@ -1212,7 +1241,7 @@ struct ChatGPTHomeView: View {
                     Spacer()
                     Image(systemName: "books.vertical").font(.system(size: 38)).foregroundStyle(.white.opacity(0.8))
                     Text("Sua biblioteca está vazia").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    Text("As mensagens enviadas nesta sessão aparecerão aqui.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
+                    Text("As mensagens enviadas nesta sessão serão exibidas aqui.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center)
                     Spacer()
                 }.padding(24)
             } else {
@@ -1250,9 +1279,9 @@ struct ChatGPTHomeView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 0) {
-            tabButton("Chat", icon: "bubble.left.and.bubble.right.fill", index: 0)
+            tabButton("ChatGPT", icon: "chatgpt-blossom", index: 0)
             tabButton("Explorar", icon: "safari", index: 1)
-            tabButton("Biblioteca", icon: "books.vertical", index: 2)
+            tabButton("Biblioteca", icon: "folder", index: 2)
         }
         .padding(.top, 9).padding(.bottom, 5)
         .background(Color.black.ignoresSafeArea(edges: .bottom))
@@ -1261,11 +1290,45 @@ struct ChatGPTHomeView: View {
     private func tabButton(_ title: String, icon: String, index: Int) -> some View {
         Button { withAnimation(.easeInOut(duration: 0.16)) { selectedTab = index }; inputFocused = false } label: {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 19, weight: selectedTab == index ? .semibold : .regular))
+                if icon == "chatgpt-blossom" {
+                    ChatGPTBlossomMark()
+                        .stroke(selectedTab == index ? Color.white : Color.white.opacity(0.48),
+                                style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                        .frame(width: 21, height: 21)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: selectedTab == index ? .semibold : .regular))
+                }
                 Text(title).font(.system(size: 11, weight: selectedTab == index ? .semibold : .regular))
             }.foregroundStyle(selectedTab == index ? .white : .white.opacity(0.48))
                 .frame(maxWidth: .infinity).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+
+    private struct ChatGPTBlossomMark: Shape {
+        func path(in rect: CGRect) -> Path {
+            let side = min(rect.width, rect.height)
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+            let orbit = side * 0.205
+            let radius = side * 0.245
+            var path = Path()
+
+            // Six interlocking rounded loops form a compact blossom/knot mark.
+            for index in 0..<6 {
+                let angle = Double(index) * (.pi / 3) - .pi / 2
+                let loopCenter = CGPoint(
+                    x: center.x + CGFloat(cos(angle)) * orbit,
+                    y: center.y + CGFloat(sin(angle)) * orbit
+                )
+                let start = CGFloat(angle) - .pi * 0.72
+                let end = CGFloat(angle) + .pi * 0.72
+                path.addArc(center: loopCenter, radius: radius,
+                            startAngle: .radians(Double(start)),
+                            endAngle: .radians(Double(end)),
+                            clockwise: false)
+            }
+            return path
+        }
     }
 
     @StateObject private var chatCalls = PhoneCallMonitor()
@@ -1283,7 +1346,7 @@ struct ChatGPTHomeView: View {
         }
         else {
             guard let url = URL(string: endpoint), url.scheme == "https", url.host != nil else {
-                chatError = "URL da IA inválida."; return
+                chatError = "O endereço da IA é inválido."; return
             }
             guard message.count <= 8000 else { chatError = "Mensagem muito longa."; return }
             sentMessages.append(AIMessage(role: "user", content: message))
@@ -1302,12 +1365,12 @@ struct ChatGPTHomeView: View {
                     guard generation == current, !Task.isCancelled else { return }
                     if (response as? HTTPURLResponse)?.statusCode == 429 { chatError = "Limite de mensagens atingido. Aguarde um minuto."; return }
                     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                        chatError = "Falha no Worker (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))."; return
+                        chatError = "Falha no servidor da IA (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0))."; return
                     }
                     let answer = try JSONDecoder().decode(AIResponse.self, from: data)
                     sentMessages.append(AIMessage(role: "assistant", content: answer.response))
                 } catch {
-                    if generation == current && !Task.isCancelled { chatError = "Não foi possível obter resposta. Verifique a conexão." }
+                    if generation == current && !Task.isCancelled { chatError = "Não foi possível obter uma resposta. Verifique sua conexão." }
                 }
             }
         }
@@ -1618,7 +1681,7 @@ final class RecursosOnlineSync: ObservableObject {
             }
             try Task.checkCancellation()
             guard falhas.isEmpty else {
-                erro = "O catálogo anterior foi mantido. Falha nos arquivos: " + falhas.joined(separator: ", ")
+                erro = "O catálogo anterior foi mantido. Falha ao carregar os arquivos: " + falhas.joined(separator: ", ")
                 return
             }
             let pacotes = baixados.filter { ($0 as NSString).pathExtension.lowercased() == "3105" }
@@ -1883,7 +1946,7 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: texture ? 112 : 81)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 18))
+        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -2060,6 +2123,9 @@ public struct ForestVisualTheme: View {
                         drawMoon(in: context, size: canvas, time: elapsed)
                         drawCanopy(in: context, size: canvas, time: elapsed)
                         drawFallingLeaves(in: context, size: canvas, time: elapsed)
+                        if screen == .files {
+                            drawWaterRipples(in: context, size: canvas, time: elapsed)
+                        }
                     }
                 }
 
@@ -2084,6 +2150,57 @@ public struct ForestVisualTheme: View {
         let scale = max(size.width / source.width, size.height / source.height)
         return CGPoint(x: (size.width - source.width * scale) * 0.5 + x * scale,
                        y: (size.height - source.height * scale) * 0.5 + y * scale)
+    }
+
+    // Subtle animated water reflections on the files screen only.
+    // The effect is drawn behind the file cards and never changes the backdrop artwork.
+    private func drawWaterRipples(in context: GraphicsContext, size: CGSize, time: Double) {
+        guard size.width > 0, size.height > 0 else { return }
+
+        let waterTop = size.height * 0.48
+        let palette = [
+            Color(red: 0.72, green: 0.82, blue: 0.91),
+            Color(red: 0.42, green: 0.58, blue: 0.70),
+            Color(red: 0.62, green: 0.16, blue: 0.19)
+        ]
+
+        // Fine horizontal wavelets drift slowly, like reflected light on dark water.
+        for band in 0..<11 {
+            let bandIndex = CGFloat(band)
+            let yBase = waterTop + size.height * (0.045 + bandIndex * 0.043)
+            var wave = Path()
+            for step in 0...32 {
+                let x = size.width * CGFloat(step) / 32
+                let phase = Double(band) * 0.72 + Double(step) * 0.19
+                let displacement = CGFloat(sin(time * 0.72 + phase)) * size.height * 0.004
+                    + CGFloat(sin(time * 0.39 + phase * 0.53)) * size.height * 0.0025
+                let point = CGPoint(x: x, y: yBase + displacement)
+                if step == 0 { wave.move(to: point) } else { wave.addLine(to: point) }
+            }
+            let color = palette[band % palette.count]
+            let fade = 0.045 + 0.025 * (0.5 + 0.5 * sin(time * 0.8 + Double(band)))
+            context.stroke(wave, with: .color(color.opacity(fade)),
+                           style: StrokeStyle(lineWidth: band.isMultiple(of: 3) ? 1.25 : 0.7,
+                                              lineCap: .round))
+        }
+
+        // Soft moving rings create the impression of small ripples on the surface.
+        for index in 0..<5 {
+            let seed = Double(index)
+            let progress = (time * 0.055 + seed * 0.23).truncatingRemainder(dividingBy: 1)
+            let center = CGPoint(
+                x: size.width * (0.13 + CGFloat((index * 19) % 73) / 100),
+                y: waterTop + size.height * (0.12 + CGFloat((index * 13) % 37) / 100)
+            )
+            let rx = size.width * (0.025 + CGFloat(progress) * 0.055)
+            let ry = size.height * (0.003 + CGFloat(progress) * 0.009)
+            let rect = CGRect(x: center.x - rx, y: center.y - ry,
+                              width: rx * 2, height: ry * 2)
+            let alpha = (1 - progress) * 0.11
+            context.stroke(Path(ellipseIn: rect),
+                           with: .color(palette[index % palette.count].opacity(alpha)),
+                           lineWidth: 0.8)
+        }
     }
 
     private func drawMoon(in context: GraphicsContext, size: CGSize, time: Double) {
@@ -2253,7 +2370,7 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         guard isAdmin, !sending else { return false }
         let clean = value.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !clean.hasPrefix(lockPrefix) else {
-            error = "Esse início de aviso é reservado para a moderação."
+            error = "Este prefixo de aviso é reservado à moderação."
             return false
         }
         let next = (closed ? lockPrefix + " " : "") + clean
@@ -2279,7 +2396,7 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
     private var connectionDeadline: Task<Void, Never>?
     private var nextSocketAttempt = Date.distantPast
     private var socketRetryDelay: Double = 3
-    private let connectionWarning = "Reconectando às mensagens em tempo real…"
+    private let connectionWarning = "Reconectando ao chat em tempo real…"
     private var initialHistoryError: String?
     private var refreshOwner: UUID?
     private var refreshPending = false
@@ -2424,11 +2541,11 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         await sendPayload(["kind":"sticker", "sticker":id])
     }
     func sendAudio(_ data: Data, duration: Int) async -> Bool {
-        guard data.count <= 135000 else { error = "Áudio muito grande. Grave uma mensagem mais curta."; return false }
+        guard data.count <= 135000 else { error = "O áudio é muito grande. Grave uma mensagem mais curta."; return false }
         return await sendPayload(["kind":"audio", "audio":data.base64EncodedString(), "duration":String(duration)])
     }
     func sendPhoto(_ data: Data) async -> Bool {
-        guard data.count <= 240000 else { error = "Foto muito grande."; return false }
+        guard data.count <= 240000 else { error = "A foto é muito grande."; return false }
         return await sendPayload(["kind":"photo", "photo":data.base64EncodedString()])
     }
     func photo(_ id: Int) async throws -> Data {
@@ -2440,7 +2557,7 @@ private struct TCError: LocalizedError { let message: String; var errorDescripti
         guard !readOnly else { error = "Chat fechado pelo administrador."; return false }
         guard !sending else { return false }
         guard ready, !stopped, !token.isEmpty, expiry > Date().timeIntervalSince1970 * 1000 else {
-            error = "Reconectando ao chat. Tente enviar novamente em instantes."; return false
+            error = "Reconectando ao chat. Tente enviar a mensagem novamente em instantes."; return false
         }
         let id = generation
         sending = true; defer { sending = false }
@@ -2568,7 +2685,7 @@ private struct TCSticker: Identifiable {
         let granted = await withCheckedContinuation { (c: CheckedContinuation<Bool,Never>) in session.requestRecordPermission { c.resume(returning:$0) } }
         guard generation == request else { return }
         permissionPending = false
-        guard granted else { error = "Permita o microfone nos Ajustes do iPhone."; return }
+        guard granted else { error = "Permita o acesso ao microfone nos Ajustes do iPhone."; return }
         do {
             try session.setCategory(.playAndRecord,mode:.default,options:[.defaultToSpeaker,.allowBluetooth])
             try session.setActive(true)
@@ -2592,7 +2709,7 @@ private struct TCSticker: Identifiable {
         guard recording else { return }
         let elapsed = max(1,min(30,Int(ceil(Date().timeIntervalSince(started)))))
         recorder?.stop(); recorder = nil; recording = false; timer?.cancel(); timer = nil
-        if let file { if let bytes = try? Data(contentsOf:file), !bytes.isEmpty, bytes.count <= 135000 { draft = bytes; duration = elapsed } else { error = "Não foi possível salvar o áudio. Grave novamente." }; try? FileManager.default.removeItem(at:file) }
+        if let file { if let bytes = try? Data(contentsOf:file), !bytes.isEmpty, bytes.count <= 135000 { draft = bytes; duration = elapsed } else { error = "Não foi possível salvar o áudio. Grave a mensagem novamente." }; try? FileManager.default.removeItem(at:file) }
         file = nil; try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
     }
     func cancel() {
@@ -2611,7 +2728,7 @@ private struct TCSticker: Identifiable {
                 guard !Task.isCancelled, let self, self.loadingID == id else { return }
                 let session = AVAudioSession.sharedInstance(); try session.setCategory(.playback,mode:.default); try session.setActive(true)
                 let p = try AVAudioPlayer(data:data); self.player = p
-                guard p.play() else { throw TCError(message:"Não foi possível reproduzir.") }
+                guard p.play() else { throw TCError(message:"Não foi possível reproduzir o áudio.") }
                 self.loadingID = nil; self.playingID = id
                 while p.isPlaying && !Task.isCancelled { try? await Task.sleep(nanoseconds:200_000_000) }
                 if !Task.isCancelled, self.playingID == id { self.stopPlayback() }
@@ -2668,6 +2785,8 @@ struct TeusChatView: View {
     @State private var draft = ""
     @State private var name = ""
     @State private var showProfile = false
+    @State private var showGroupInfo = false
+    @State private var groupMessageSearch = ""
     @State private var showAdmin = false
     @State private var adminPin = ""
     @State private var adminNotice = ""
@@ -2795,16 +2914,24 @@ struct TeusChatView: View {
             Button { dismiss() } label: {
                 Image(systemName:"xmark").font(.system(size:14,weight:.bold)).frame(width:32,height:32).background(ink.opacity(0.11),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())
             }.accessibilityLabel("Fechar chat")
-            Image("LoginBrand").resizable().scaledToFill().frame(width:38,height:38)
-                .clipShape(Circle()).padding(2).overlay(Circle().stroke(accent,lineWidth:1.5))
-            VStack(alignment:.leading,spacing:3) {
-                Text("Comunidade TEUS7X").font(.system(size:17,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
-                HStack(spacing:5) {
-                    Circle().fill(model.connected ? Color.green : Color.orange).frame(width:7,height:7)
-                    Text(model.connected ? "\(model.online) online" : "Conectando…")
-                        .font(.caption).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+            Button { showGroupInfo = true } label: {
+                HStack(spacing:8) {
+                    Image("LoginBrand").resizable().scaledToFill().frame(width:38,height:38)
+                        .clipShape(Circle()).padding(2).overlay(Circle().stroke(accent,lineWidth:1.5))
+                    VStack(alignment:.leading,spacing:3) {
+                        Text("Comunidade TEUS7X").font(.system(size:17,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
+                        HStack(spacing:5) {
+                            Circle().fill(model.connected ? Color.green : Color.orange).frame(width:7,height:7)
+                            Text(model.connected ? "\(model.online) online" : "Conectando…")
+                                .font(.caption).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+                        }
+                    }
+                    Image(systemName:"chevron.right").font(.system(size:11,weight:.bold)).foregroundStyle(ink.opacity(0.45))
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Informações da Comunidade TEUS7X")
             Spacer(minLength:0)
             Menu {
                 Button { useLight.toggle() } label: {
@@ -2977,6 +3104,105 @@ struct TeusChatView: View {
                 TCAdminPanel(model:model, pin:$adminPin, notice:$adminNotice, confirmClear:$confirmClear)
                     .preferredColorScheme(useLight ? .light:.dark)
             }
+            .sheet(isPresented:$showGroupInfo) {
+                NavigationStack {
+                    ScrollView {
+                        VStack(spacing:16) {
+                            VStack(spacing:10) {
+                                Image("LoginBrand").resizable().scaledToFill()
+                                    .frame(width:88,height:88).clipShape(Circle())
+                                    .overlay(Circle().stroke(accent,lineWidth:2))
+                                    .shadow(color:accent.opacity(0.25),radius:14)
+                                Text("Comunidade TEUS7X")
+                                    .font(.system(size:22,weight:.bold,design:.rounded))
+                                    .foregroundStyle(ink)
+                                Text("Grupo oficial de conversa")
+                                    .font(.subheadline).foregroundStyle(ink.opacity(0.62))
+                                HStack(spacing:7) {
+                                    Circle().fill(model.connected ? Color.green : Color.orange).frame(width:8,height:8)
+                                    Text(model.connected ? "\(model.online) pessoas online" : "Conectando ao grupo…")
+                                        .font(.caption.weight(.medium)).foregroundStyle(ink.opacity(0.72))
+                                }.padding(.horizontal,12).padding(.vertical,7)
+                                    .background(bubble,in:Capsule())
+                            }
+                            .frame(maxWidth:.infinity).padding(.vertical,18)
+                            .background(bubble,in:RoundedRectangle(cornerRadius:20))
+
+                            VStack(alignment:.leading,spacing:10) {
+                                Label("Pesquisar mensagens",systemImage:"magnifyingglass")
+                                    .font(.headline).foregroundStyle(ink)
+                                TextField("Digite para pesquisar no histórico de mensagens",text:$groupMessageSearch)
+                                    .textFieldStyle(.roundedBorder)
+                                if !groupMessageSearch.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+                                    let query = groupMessageSearch.trimmingCharacters(in:.whitespacesAndNewlines)
+                                    let matches = model.messages.filter {
+                                        $0.body.localizedCaseInsensitiveContains(query) ||
+                                        $0.name.localizedCaseInsensitiveContains(query)
+                                    }
+                                    if matches.isEmpty {
+                                        Text("Nenhuma mensagem encontrada.")
+                                            .font(.caption).foregroundStyle(ink.opacity(0.6))
+                                    } else {
+                                        ForEach(matches.suffix(12)) { message in
+                                            VStack(alignment:.leading,spacing:3) {
+                                                Text(message.name).font(.caption.bold()).foregroundStyle(accent)
+                                                Text(quotedText(message)).font(.subheadline).foregroundStyle(ink).lineLimit(3)
+                                                Text(Date(timeIntervalSince1970:message.created/1000),style:.time)
+                                                    .font(.caption2).foregroundStyle(ink.opacity(0.55))
+                                            }
+                                            .frame(maxWidth:.infinity,alignment:.leading)
+                                            .padding(10).background(bubble,in:RoundedRectangle(cornerRadius:12))
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(14).background(bubble.opacity(0.72),in:RoundedRectangle(cornerRadius:18))
+
+                            HStack(spacing:12) {
+                                Image(systemName:"photo.on.rectangle.angled")
+                                    .font(.title2).foregroundStyle(accent)
+                                    .frame(width:42,height:42).background(accent.opacity(0.12),in:Circle())
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text("Mídias compartilhadas").font(.subheadline.bold()).foregroundStyle(ink)
+                                    let mediaCount = model.messages.filter {
+                                        $0.kind == "photo" || $0.kind == "sticker" || $0.kind == "audio"
+                                    }.count
+                                    Text("\(mediaCount) itens no histórico carregado")
+                                        .font(.caption).foregroundStyle(ink.opacity(0.62))
+                                }
+                                Spacer()
+                            }.padding(14).background(bubble,in:RoundedRectangle(cornerRadius:16))
+
+                            HStack(spacing:12) {
+                                Image(systemName:"person.2.fill")
+                                    .font(.title2).foregroundStyle(accent)
+                                    .frame(width:42,height:42).background(accent.opacity(0.12),in:Circle())
+                                VStack(alignment:.leading,spacing:3) {
+                                    Text("Participantes").font(.subheadline.bold()).foregroundStyle(ink)
+                                    Text("\(model.online) online agora")
+                                        .font(.caption).foregroundStyle(ink.opacity(0.62))
+                                }
+                                Spacer()
+                            }.padding(14).background(bubble,in:RoundedRectangle(cornerRadius:16))
+
+                            Text("As informações de presença e mídias refletem os dados disponibilizados pelo chat nesta sessão.")
+                                .font(.caption2).foregroundStyle(ink.opacity(0.5))
+                                .frame(maxWidth:.infinity,alignment:.leading)
+                        }.padding(16)
+                    }
+                    .background(canvas.ignoresSafeArea())
+                    .navigationTitle("Informações do grupo")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement:.confirmationAction) {
+                            Button("Concluir") { showGroupInfo = false }.foregroundStyle(accent)
+                        }
+                    }
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(useLight ? .light:.dark)
+            }
             .sheet(isPresented:$showProfile) {
                 NavigationStack {
                     VStack(spacing:18) {
@@ -3105,7 +3331,7 @@ private struct TCAdminPanel: View {
                             Label(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
                                   systemImage:model.chatClosed ? "lock.open.fill" : "lock.fill")
                         }
-                        Text(model.chatClosed ? "Somente administradores podem enviar mensagens." : "Clientes podem enviar mensagens.")
+                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Section("Aviso fixado") {
@@ -3126,7 +3352,7 @@ private struct TCAdminPanel: View {
                                 HStack {
                                     Button(user.banned == 1 ? "Desbanir":"Banir",role:user.banned == 1 ? nil:.destructive) { Task { await model.adminAction("moderate",["id":user.id,"action":user.banned == 1 ? "unban":"ban"]) } }.buttonStyle(.borderless)
                                     Spacer()
-                                    Button(user.muted_until > Date().timeIntervalSince1970*1000 ? "Reativar":"Silenciar 1h") { Task { await model.adminAction("moderate",["id":user.id,"action":user.muted_until > Date().timeIntervalSince1970*1000 ? "unmute":"mute"]) } }.buttonStyle(.borderless)
+                                    Button(user.muted_until > Date().timeIntervalSince1970*1000 ? "Reativar":"Silenciar por 1 hora") { Task { await model.adminAction("moderate",["id":user.id,"action":user.muted_until > Date().timeIntervalSince1970*1000 ? "unmute":"mute"]) } }.buttonStyle(.borderless)
                                 }
                             }
                         }
@@ -3140,7 +3366,7 @@ private struct TCAdminPanel: View {
                 .alert("Limpar todas as mensagens?",isPresented:$confirmClear) {
                     Button("Cancelar",role:.cancel) {}
                     Button("Limpar",role:.destructive) { Task { await model.adminAction("clear",["confirm":"LIMPAR"]) } }
-                } message: { Text("Esta ação apaga o histórico e as mídias das mensagens para todos. Os perfis e o aviso fixado são preservados.") }
+                } message: { Text("Esta ação apagará o histórico e as mídias de todos os participantes. Os perfis e o aviso fixado serão preservados.") }
         }.tint(.red)
     }
 }

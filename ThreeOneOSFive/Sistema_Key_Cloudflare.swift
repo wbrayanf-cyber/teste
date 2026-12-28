@@ -150,24 +150,24 @@ struct LicenseGateCloudflare<Content: View>: View {
         // uma publicação válida recebida pela outra consulta.
         guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               raw.keys.contains("appUpdate") else {
-            reportUpdate("API sem metadados de atualização")
+            reportUpdate("A API não retornou os metadados da atualização.")
             return
         }
         guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data) else {
             availableUpdate = nil
-            reportUpdate("Metadados de publicação inválidos")
+            reportUpdate("Os metadados da publicação são inválidos.")
             return
         }
         guard let update = envelope.appUpdate else {
             availableUpdate = nil
-            reportUpdate("Nenhuma versão publicada")
+            reportUpdate("Nenhuma versão foi publicada.")
             return
         }
         guard update.url != nil,
               let current = versionComponents(installedVersion),
               let published = versionComponents(update.version) else {
             availableUpdate = nil
-            reportUpdate("Versão ou link inválido")
+            reportUpdate("A versão ou o link é inválido.")
             return
         }
         if current.lexicographicallyPrecedes(published) {
@@ -388,7 +388,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         expiryDate = nil
         syncSessionTag = nil
         motivoLogin = "network"
-        message = "Conexão em tempo real indisponível. Tente entrar novamente."
+        message = "A conexão em tempo real está indisponível. Tente entrar novamente."
     }
 
     private func updateNotice(_ update: AppUpdate) -> some View {
@@ -765,7 +765,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
             ProtectedOnlineStorage.lock()
             authorized = false
-            message = "Não foi possível identificar este dispositivo."
+            message = "Não foi possível identificar o dispositivo."
             return
         }
 
@@ -826,7 +826,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
-                    message = "O servidor não retornou uma validade válida."
+                    message = "O servidor não retornou um prazo de validade válido."
                     return
                 }
 
@@ -847,7 +847,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                   Data(base64Encoded: protectionKey)?.count == 32 else {
                 ProtectedOnlineStorage.lock()
                 authorized = false
-                message = "Atualize o servidor para habilitar a proteção dos arquivos."
+                message = "Atualize o servidor para ativar a proteção dos arquivos."
                 return
             }
             let needsMigration = !authorized
@@ -885,7 +885,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 syncSessionTag = nil
                 authorized = false
                 expiryDate = nil
-                message = "Sincronização de chaves indisponível. Atualize o servidor."
+                message = "A sincronização de chaves está indisponível. Atualize o servidor."
                 return
             }
             syncSessionTag = tag
@@ -910,7 +910,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             if error is ProtectedOnlineStorage.StorageError {
                 message = "Não foi possível preparar os arquivos protegidos. Tente novamente."
             } else {
-                message = error is URLError ? "Falha de conexão. Tente novamente." : "Não foi possível concluir a validação. Tente novamente."
+                message = error is URLError ? "Falha na conexão. Tente novamente." : "Não foi possível concluir a validação. Tente novamente."
             }
         }
     }
