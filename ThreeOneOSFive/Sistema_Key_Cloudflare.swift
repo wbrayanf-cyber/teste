@@ -47,6 +47,7 @@ struct LicenseGateCloudflare<Content: View>: View {
     @Environment(\.openURL) private var openURL
 
     @State private var accessFieldFocused = false
+    @State private var loginKeyboardInset: CGFloat = 0
     @State private var showAccessKey = false
     @State private var key = ""
     @State private var loginPasteChangeCount: Int?
@@ -461,62 +462,87 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 
     private var loginScreen: some View {
-        ZStack(alignment: .bottom) {
-            GeometryReader { geometry in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
-                        VStack(spacing: 9) {
-                            Color.clear
-                                .frame(height: 118)
-                                .accessibilityHidden(true)
-                                .padding(.bottom, min(38, min(geometry.size.width, 440) * 0.09))
+        // Measure the viewport without the keyboard. Only the scrollable form
+        // uses the keyboard inset; the movie and footer keep the same bounds.
+        GeometryReader { geometry in
+            let safe = geometry.safeAreaInsets
+            let viewportWidth = geometry.size.width + safe.leading + safe.trailing
+            let viewportHeight = geometry.size.height + safe.top + safe.bottom
+            let formHeight = max(1, geometry.size.height - max(56, loginKeyboardInset))
 
-                            Text("EXTERNAL")
-                                .font(.system(size: 31, weight: .black, design: .rounded))
-                                .tracking(1.5)
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.center)
-                                .accessibilityAddTraits(.isHeader)
+            ZStack(alignment: .topLeading) {
+                ApprovedForestBackground()
+                    .frame(width: viewportWidth, height: viewportHeight)
+                    .offset(x: -safe.leading, y: -safe.top)
+                    .allowsHitTesting(false)
 
-                            Text("Insira sua chave para liberar o app")
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(Color(white: 0.75))
-                                .multilineTextAlignment(.center)
+                ScrollViewReader { reader in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
+                            VStack(spacing: 9) {
+                                Color.clear
+                                    .frame(height: 118)
+                                    .accessibilityHidden(true)
+                                    .padding(.bottom, min(38, min(geometry.size.width, 440) * 0.09))
+
+                                Text("EXTERNAL")
+                                    .font(.system(size: 31, weight: .black, design: .rounded))
+                                    .tracking(1.5)
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.center)
+                                    .accessibilityAddTraits(.isHeader)
+
+                                Text("Insira sua chave para liberar o app")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(Color(white: 0.75))
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+
+                            holidayAccessCard(layoutWidth: min(geometry.size.width, 440))
                         }
-                        .frame(maxWidth: .infinity)
-
-                        holidayAccessCard(layoutWidth: min(geometry.size.width, 440))
+                        .padding(.horizontal, 6)
+                        .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: 440)
+                        .frame(maxWidth: .infinity,
+                               minHeight: max(0, geometry.size.height - 56),
+                               alignment: .top)
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
-                    .padding(.bottom, 24)
-                    .frame(maxWidth: 440)
-                    .frame(maxWidth: .infinity,
-                           minHeight: max(0, geometry.size.height - 56),
-                           alignment: .top)
+                    .scrollDismissesKeyboard(.interactively)
+                    .frame(width: geometry.size.width, height: formHeight, alignment: .top)
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                        guard accessFieldFocused, loginKeyboardInset > 0 else { return }
+                        // With no explicit anchor, scroll only enough to reveal the field.
+                        withAnimation(.easeOut(duration: 0.20)) {
+                            reader.scrollTo("loginKeyInput")
+                        }
+                    }
                 }
-                .scrollDismissesKeyboard(.interactively)
-                .padding(.bottom, 56)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
 
-            // The fixed footer uses the device's bottom safe area, not the keyboard safe area.
-            // When the keyboard is shown it covers the badge instead of pushing it upward.
-            GeometryReader { _ in
+                // Never reposition the live badge to the top of the keyboard.
                 holidayActivityBadge
                     .padding(.bottom, 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottom)
+                    .allowsHitTesting(false)
             }
-            .ignoresSafeArea(.keyboard, edges: .bottom)
-            .allowsHitTesting(false)
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
-        .background { ApprovedForestBackground() }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
             accessFieldFocused = false
+            loginKeyboardInset = 0
             refreshLoginClipboardOffer()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            updateLoginKeyboardInset(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.20)) { loginKeyboardInset = 0 }
+        }
+        .onDisappear { loginKeyboardInset = 0 }
         .onChange(of: scenePhase) { phase in
             if phase != .active { showAccessKey = false }
         }
@@ -528,6 +554,31 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.removedNotification)) { _ in
             refreshLoginClipboardOffer()
+        }
+    }
+
+    // The keyboard changes the form's viewport, not the movie's geometry.
+    @MainActor
+    private func updateLoginKeyboardInset(_ notification: Notification) {
+        guard let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap({ $0.windows })
+                .first(where: { $0.isKeyWindow }) else {
+            return
+        }
+
+        let keyboardRect = window.convert(endFrame, from: window.screen.coordinateSpace)
+        let overlap = window.bounds.intersection(keyboardRect)
+        let reachesBottom = keyboardRect.maxY >= window.bounds.maxY - 1
+        let inset: CGFloat = !overlap.isNull && reachesBottom
+            ? max(0, overlap.height - window.safeAreaInsets.bottom)
+            : 0
+
+        guard abs(loginKeyboardInset - inset) > 0.5 else { return }
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        withAnimation(.easeOut(duration: max(0, duration))) {
+            loginKeyboardInset = inset
         }
     }
 
@@ -584,6 +635,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     .strokeBorder(accessFieldFocused ? Color(white: 0.44) :
                                   externalThinOutline, lineWidth: 0.9)
             }
+            .id("loginKeyInput")
 
             Button(action: submit) {
                 HStack(spacing: 10) {
@@ -976,7 +1028,6 @@ public struct ApprovedForestBackground: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
         }
-        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -1027,6 +1078,7 @@ private struct ForestMovieSurface: UIViewRepresentable {
         let view = ForestPlayerSurface()
         view.backgroundColor = .clear
         view.isUserInteractionEnabled = false
+        view.clipsToBounds = true
         view.videoLayer.videoGravity = .resizeAspectFill
         view.videoLayer.player = context.coordinator.player
         context.coordinator.setPlaying(shouldPlay)

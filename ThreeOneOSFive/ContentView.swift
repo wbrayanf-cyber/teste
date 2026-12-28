@@ -9,8 +9,8 @@ import UIKit
 
 private let dashboardOutline = Color(white: 0.18)
 let externalThinOutline = Color(white: 0.18)
-private let dashboardSectionOutline = Color(red: 0.35, green: 0.07, blue: 0.12)
-private let dashboardFileOutline = dashboardSectionOutline
+private let dashboardSectionOutline = Color(red: 0.28, green: 0.012, blue: 0.025)
+private let dashboardFileOutline = Color(red: 0.36, green: 0.018, blue: 0.026)
 
 struct ContentView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
@@ -45,38 +45,57 @@ private struct DashboardActiveUsersHeader: View {
     }
 }
 
-// A thin static outline plus a clock-driven highlight following the actual
-// rounded path. The wrap is drawn as two segments so the light never vanishes.
+// Keep the original narrow red gradient, but move its angle with the
+// SwiftUI clock instead of relying on a representable layer's rotation.
 private struct DashboardLEDBorder: View {
     let active: Bool
     let animated: Bool
     @State private var visible = false
 
+    private var sweepGradient: Gradient {
+        // Dark red at rest, a long tapered crimson trail, and a small pale glint.
+        let highlight = Color(red: active ? 0.96 : 0.84, green: 0.012, blue: 0.025)
+        let peak = Color(red: 1.0, green: 0.035, blue: 0.055)
+        return Gradient(stops: [
+            .init(color: .clear, location: 0.0),
+            .init(color: .clear, location: 0.34),
+            .init(color: highlight.opacity(0.12), location: 0.42),
+            .init(color: highlight.opacity(0.46), location: 0.52),
+            .init(color: highlight.opacity(0.83), location: 0.62),
+            .init(color: highlight, location: 0.75),
+            .init(color: peak, location: 0.845),
+            .init(color: peak, location: 0.861),
+            .init(color: Color(red: 1, green: 0.86, blue: 0.87), location: 0.87),
+            .init(color: peak, location: 0.879),
+            .init(color: highlight.opacity(0.30), location: 0.91),
+            .init(color: .clear, location: 0.96),
+            .init(color: .clear, location: 1.0)
+        ])
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : dashboardFileOutline,
+                .strokeBorder(active ? Color(red: 0.48, green: 0.022, blue: 0.036) : dashboardFileOutline,
                               lineWidth: 0.9)
 
             if animated {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !visible)) { timeline in
-                    let phase = CGFloat((timeline.date.timeIntervalSinceReferenceDate / 3.2)
-                        .truncatingRemainder(dividingBy: 1.0))
-                    Canvas { context, size in
-                        guard size.width > 4, size.height > 4 else { return }
-                        let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
-                        let border = RoundedRectangle(cornerRadius: 17).path(in: rect)
-
-                        var glow = context
-                        glow.addFilter(.blur(radius: 1.5))
-                        drawSegment(path: border, head: phase, length: 0.125,
-                                    in: glow, color: Color.red.opacity(0.75), width: 2.5)
-                        drawSegment(path: border, head: phase, length: 0.105,
-                                    in: context, color: Color(red: 0.82, green: 0.025, blue: 0.09), width: 1.1)
-                        drawSegment(path: border, head: phase, length: 0.043,
-                                    in: context, color: Color(red: 1, green: 0.13, blue: 0.20), width: 1.4)
-                        drawSegment(path: border, head: phase, length: 0.013,
-                                    in: context, color: Color(red: 1, green: 0.68, blue: 0.70), width: 1.5)
+                    let rotation = 360.0 * (timeline.date.timeIntervalSinceReferenceDate / 3.5)
+                        .truncatingRemainder(dividingBy: 1.0)
+                    let sweep = AngularGradient(
+                        gradient: sweepGradient,
+                        center: .center,
+                        startAngle: .degrees(rotation),
+                        endAngle: .degrees(rotation + 360.0)
+                    )
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18)
+                            .strokeBorder(sweep, lineWidth: 1.25)
+                            .blur(radius: 1.3)
+                            .opacity(0.42)
+                        RoundedRectangle(cornerRadius: 18)
+                            .strokeBorder(sweep, lineWidth: 1.0)
                     }
                 }
             }
@@ -85,23 +104,6 @@ private struct DashboardLEDBorder: View {
         .onDisappear { visible = false }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    private func drawSegment(path: Path, head: CGFloat, length: CGFloat,
-                             in context: GraphicsContext, color: Color, width: CGFloat) {
-        let start = head - length
-        let style = StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
-        if start < 0 {
-            context.stroke(path.trimmedPath(from: 1 + start, to: 1),
-                           with: .color(color), style: style)
-            if head > 0 {
-                context.stroke(path.trimmedPath(from: 0, to: head),
-                               with: .color(color), style: style)
-            }
-        } else {
-            context.stroke(path.trimmedPath(from: start, to: head),
-                           with: .color(color), style: style)
-        }
     }
 }
 
@@ -443,7 +445,7 @@ private struct RoyalDashboardView: View {
     private let categories: [(String, String, String)] = [
         ("FF NORMAL", "flame.fill", "FF Normal"),
         ("FF MAX", "flame.fill", "FF MAX"),
-        ("TEXTURA", "square.grid.2x2.fill", "Skins / Texturas"),
+        ("TEXTURA", "square.grid.2x2.fill", "Texturas"),
         ("HOLOGRAMA", "wand.and.stars", "Hologramas")
     ]
 
@@ -452,19 +454,23 @@ private struct RoyalDashboardView: View {
         // the status, tabs and files all move together. No pinned section headers.
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 16) {
-                VStack(spacing: 12) {
-                    deviceInfoList
-                    catalogPanel
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 18)
-                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                .padding(.top, 43)
-                .accessibilityIdentifier("dashboardUnifiedPanel")
+                deviceInfoList
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18)
+                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.top, 43)
+
+                catalogPanel
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18)
+                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .accessibilityIdentifier("dashboardCatalogPanel")
 
                 CommunityLinksButton().padding(.top, 3)
                 if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -585,7 +591,6 @@ private struct RoyalDashboardView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 7)
             }
-            .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -672,6 +677,7 @@ private struct RoyalDashboardView: View {
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
+            .padding(.horizontal, 12)
             if texture {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill")
@@ -695,6 +701,7 @@ private struct RoyalDashboardView: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 12)
                 .accessibilityIdentifier("textureInstructions")
             }
             if ["FF NORMAL", "FF MAX", "HOLOGRAMA"].contains(selectedCategory) {
@@ -720,18 +727,19 @@ private struct RoyalDashboardView: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+                .padding(.horizontal, 12)
                 .accessibilityIdentifier("categoryInstructions")
             }
             if listedFiles.isEmpty && listedFilesByCategory[selectedCategory] == nil && (listLoading || !bundledImportPrepared || bundledImportInProgress || !bundledImportQueue.isEmpty) {
                 ProgressView("Carregando arquivos…")
                     .tint(.red)
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 36)
+                    .frame(maxWidth: .infinity).padding(.vertical, 36).padding(.horizontal, 12)
             } else if listedFiles.isEmpty {
                 Text("Nenhum arquivo está disponível na aba \(selectedCategory).")
                     .foregroundStyle(Color(white: 0.72)).font(.system(size: 13))
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).padding(.vertical, 36)
+                    .frame(maxWidth: .infinity).padding(.vertical, 36).padding(.horizontal, 12)
             } else {
                 LazyVStack(spacing: DashboardFileMetrics.rowSpacing) {
                     ForEach(listedFiles) { file in
@@ -760,7 +768,7 @@ private struct RoyalDashboardView: View {
         } else {
             Text("Nenhum arquivo nesta categoria.")
                 .foregroundStyle(Color(white: 0.72)).font(.system(size: 15))
-                .frame(maxWidth: .infinity).padding(.vertical, 36)
+                .frame(maxWidth: .infinity).padding(.vertical, 36).padding(.horizontal, 12)
         }
     }
 
@@ -1949,11 +1957,12 @@ private struct CommunityLinksButton: View {
 // Shared file-row dimensions (points) for the card and its thumbnails.
 private enum DashboardFileMetrics {
     static let regularIcon: CGFloat = 47
-    // Texture photos remain larger, within the same reference-sized card.
-    static let textureIcon: CGFloat = 60
+    // Give individual texture photos extra space without changing regular files.
+    static let textureIcon: CGFloat = 76
     static let rowHeight: CGFloat = 80
+    static let textureRowHeight: CGFloat = 104
     static let rowSpacing: CGFloat = 12
-    static let listHorizontalInset: CGFloat = 6.5
+    static let listHorizontalInset: CGFloat = 4
 }
 
 // Keep the file label and its presentation independent of the catalog container.
@@ -1978,6 +1987,14 @@ private struct DashboardFileRowContent: View, Equatable {
                 .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon,
                        height: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon)
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
+                .overlay {
+                    if texture {
+                        RoundedRectangle(cornerRadius: 13)
+                            .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .heavy, design: .rounded))
@@ -2002,7 +2019,7 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.trailing, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: DashboardFileMetrics.rowHeight)
+        .frame(height: texture ? DashboardFileMetrics.textureRowHeight : DashboardFileMetrics.rowHeight)
         .background(Color.black.opacity(0.50), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
