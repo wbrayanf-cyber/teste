@@ -461,8 +461,9 @@ struct LicenseGateCloudflare<Content: View>: View {
 
     private var loginScreen: some View {
         GeometryReader { geometry in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
+            // The counter is a fixed footer, outside the form's scroll view.
+            VStack(spacing: 0) {
+                ScrollView(showsIndicators: false) {
                     VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
                         VStack(spacing: 9) {
                             Color.clear
@@ -493,16 +494,18 @@ struct LicenseGateCloudflare<Content: View>: View {
                     .frame(maxWidth: .infinity,
                            minHeight: max(0, geometry.size.height - 56),
                            alignment: .top)
-
-                    holidayActivityBadge
-                        .padding(.bottom, 18)
-                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottom)
                 }
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                .scrollDismissesKeyboard(.interactively)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                holidayActivityBadge
+                    .padding(.bottom, 18)
+                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottom)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .background { ForestVisualTheme(screen: .login).ignoresSafeArea() }
+        .background { ApprovedForestBackground() }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false

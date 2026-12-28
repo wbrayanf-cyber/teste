@@ -181,8 +181,8 @@ private struct CategoryActionButtonStyle: ButtonStyle {
 
 // Equal measured status-card widths and heights, independent of their labels.
 private struct EqualStatusCardGrid: Layout {
-    private let spacing: CGFloat = 8
-    private let minimumCardHeight: CGFloat = 64
+    private let spacing: CGFloat = 6
+    private let minimumCardHeight: CGFloat = 54
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
@@ -259,10 +259,10 @@ private struct RoyalDashboardView: View {
             .font(.system(size: size * 0.44, weight: .semibold))
             .foregroundStyle(tint)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+            .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(tint.opacity(0.20), lineWidth: 0.8)
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(tint.opacity(0.15), lineWidth: 0.65)
             }
             .accessibilityHidden(true)
     }
@@ -271,18 +271,18 @@ private struct RoyalDashboardView: View {
     private func infoRow(_ icon: String, label: String, value: String,
                          tint: Color, color: Color = .white,
                          compactValue: Bool = false) -> some View {
-        HStack(spacing: 8) {
-            infoTile(icon, tint: tint, size: 32)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 6) {
+            infoTile(icon, tint: tint, size: 26)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(label.uppercased())
                     .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .tracking(1.05)
-                    .foregroundStyle(Color(white: 0.62))
+                    .tracking(0.8)
+                    .foregroundStyle(Color(white: 0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
 
                 Text(value)
-                    .font(.system(size: compactValue ? 11 : 13, weight: .bold, design: .rounded))
+                    .font(.system(size: compactValue ? 10 : 12, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(color)
                     .lineLimit(compactValue ? 1 : 2)
@@ -290,22 +290,23 @@ private struct RoyalDashboardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .shadow(color: Color.black.opacity(0.65), radius: 1, x: 0, y: 1)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 54, maxHeight: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color.black)
+            RoundedRectangle(cornerRadius: 11)
+                .fill(Color.black.opacity(0.14))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(tint.opacity(0.26), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 11)
+                .strokeBorder(tint.opacity(0.70), lineWidth: 0.75)
         }
         .overlay(alignment: .leading) {
             Capsule()
                 .fill(tint)
-                .frame(width: 3, height: 22)
+                .frame(width: 2, height: 22)
                 .shadow(color: tint.opacity(0.28), radius: 5)
                 .padding(.leading, 1)
                 .accessibilityHidden(true)
@@ -332,11 +333,6 @@ private struct RoyalDashboardView: View {
         } else {
             infoRow("key.fill", label: "Licença", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
         }
-    }
-
-    private var twoColumnGrid: [GridItem] {
-        [GridItem(.flexible(minimum: 0), spacing: 8),
-         GridItem(.flexible(minimum: 0), spacing: 8)]
     }
 
     private func sectionHeading(_ title: String, icon: String) -> some View {
@@ -377,7 +373,7 @@ private struct RoyalDashboardView: View {
                         tint: supported ? .green : .red, color: supported ? .green : .red)
                 remainingDaysRow
             }
-            .padding(8)
+            .padding(3)
             .overlay {
                 RoundedRectangle(cornerRadius: 18)
                     .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
@@ -385,7 +381,7 @@ private struct RoyalDashboardView: View {
                     .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @State private var catalogRefreshPending = true
@@ -559,7 +555,7 @@ private struct RoyalDashboardView: View {
             .padding(.trailing, 16)
             .padding(.bottom, 16)
         }
-        .background { ForestVisualTheme(screen: .files).ignoresSafeArea() }
+        .background { ApprovedForestBackground(isVisible: !showCommunityChat) }
         .preferredColorScheme(.dark)
         .task {
             prepareBundledImports()
@@ -788,7 +784,7 @@ private struct RoyalDashboardView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
             } else {
-                LazyVStack(spacing: 11) {
+                LazyVStack(spacing: DashboardFileMetrics.rowSpacing) {
                     ForEach(listedFiles) { file in
                         let photo = texture ? recursos.skin(file.sourceName) : nil
                         let name = file.name == "PERS - ALOK 22" ? "PERS - ALOK 2" : file.name
@@ -798,7 +794,7 @@ private struct RoyalDashboardView: View {
                         } label: {
                             DashboardFileRowContent(title: title, category: categoryTitle,
                                                     texture: texture, active: activeListedFileIDs.contains(file.id),
-                                                    photo: photo)
+                                                    photo: photo, animateTitle: shouldAnimateFileLEDs && !showCommunityChat)
                                 .equatable()
                                 .overlay {
                                     DashboardLEDBorder(active: activeListedFileIDs.contains(file.id),
@@ -810,6 +806,7 @@ private struct RoyalDashboardView: View {
                         .disabled(activationBusy || showActivationMessage)
                     }
                 }
+                .padding(.horizontal, DashboardFileMetrics.listHorizontalInset)
             }
         } else {
             Text("Nenhum arquivo nesta categoria.")
@@ -1906,6 +1903,68 @@ private struct CommunityLinksButton: View {
     }
 }
 
+// Shared file-row dimensions (points) for the card and its thumbnails.
+private enum DashboardFileMetrics {
+    static let regularIcon: CGFloat = 47
+    // Texture photos remain larger, within the same reference-sized card.
+    static let textureIcon: CGFloat = 60
+    static let rowHeight: CGFloat = 80
+    static let rowSpacing: CGFloat = 12
+    static let listHorizontalInset: CGFloat = 6.5
+}
+
+// The animated layer only fills the title glyphs; it never changes the card size or hit area.
+private struct DashboardFileLEDFillTitle: View {
+    let title: String
+    let animate: Bool
+    @State private var visible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private func titleText(_ color: Color) -> some View {
+        Text(title)
+            .font(.system(size: 14, weight: .heavy, design: .rounded))
+            .tracking(0.45)
+            .foregroundStyle(color)
+            .lineLimit(2)
+            .minimumScaleFactor(0.8)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // Four-second cycle: fill from the left, hold the complete red title, then clear it.
+    private static func progress(at date: Date) -> CGFloat {
+        let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 4
+        if phase < 0.35 { return CGFloat(max(0, phase / 0.35)) }
+        if phase < 0.65 { return 1 }
+        return CGFloat(max(0, (1 - phase) / 0.35))
+    }
+
+    var body: some View {
+        titleText(.white)
+            .overlay {
+                if animate && visible && !reduceMotion && scenePhase == .active {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                        GeometryReader { geometry in
+                            let progress = Self.progress(at: timeline.date)
+                            titleText(Color(red: 1, green: 0.14, blue: 0.22))
+                                .shadow(color: .red.opacity(0.65), radius: 2)
+                                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+                                .mask(alignment: .leading) {
+                                    Rectangle()
+                                        .frame(width: max(0, geometry.size.width * progress))
+                                }
+                        }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .onAppear { visible = true }
+            .onDisappear { visible = false }
+    }
+}
+
 // Keep the file label and its presentation independent of the catalog container.
 private struct DashboardFileRowContent: View, Equatable {
     let title: String
@@ -1913,10 +1972,12 @@ private struct DashboardFileRowContent: View, Equatable {
     let texture: Bool
     let active: Bool
     let photo: RecursosOnlineSync.SkinPhoto?
+    let animateTitle: Bool
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.title == rhs.title && lhs.category == rhs.category &&
         lhs.texture == rhs.texture && lhs.active == rhs.active &&
+        lhs.animateTitle == rhs.animateTitle &&
         lhs.photo?.nome == rhs.photo?.nome && lhs.photo?.rev == rhs.photo?.rev &&
         lhs.photo?.jpg.count == rhs.photo?.jpg.count
     }
@@ -1925,7 +1986,8 @@ private struct DashboardFileRowContent: View, Equatable {
         HStack(spacing: 13) {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
-                .frame(width: texture ? 78 : 47, height: texture ? 78 : 47)
+                .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon,
+                       height: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon)
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
                 .overlay {
                     RoundedRectangle(cornerRadius: texture ? 13 : 12)
@@ -1934,14 +1996,7 @@ private struct DashboardFileRowContent: View, Equatable {
                         .accessibilityHidden(true)
                 }
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 14, weight: .heavy, design: .rounded))
-                    .tracking(0.45)
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                DashboardFileLEDFillTitle(title: title, animate: animateTitle)
                 Text(category)
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .tracking(1.8)
@@ -1957,7 +2012,7 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.trailing, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: texture ? 106 : 77)
+        .frame(height: DashboardFileMetrics.rowHeight)
         .background(Color.black.opacity(0.40), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
@@ -2029,11 +2084,11 @@ private struct CatalogSkinIcon: View, Equatable {
                             .resizable()
                             .interpolation(.high)
                             .scaledToFill()
-                            .frame(width: 78, height: 78)
+                            .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon)
                             .clipShape(RoundedRectangle(cornerRadius: 13))
                     }
                 }
-                .frame(width: 78, height: 78, alignment: .top)
+                .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon, alignment: .top)
                 .clipShape(RoundedRectangle(cornerRadius: 13))
                 .task(id: photoKey) {
                     guard let key = photoKey, let photo else {
@@ -2060,7 +2115,7 @@ private struct CatalogSkinIcon: View, Equatable {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-                    .frame(width: 47, height: 47)
+                    .frame(width: DashboardFileMetrics.regularIcon, height: DashboardFileMetrics.regularIcon)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
@@ -2101,211 +2156,6 @@ struct ExternalActiveUsersBadge: View {
     }
 }
 
-
-// MARK: - Integrated animated crimson forest visual theme
-
-// Decorative, self-contained theme. It has no network, filesystem or device-access logic.
-public struct ForestVisualTheme: View {
-    public enum Screen: Equatable {
-        case login
-        case files
-    }
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let screen: Screen
-
-    public init(screen: Screen = .login) {
-        self.screen = screen
-    }
-
-    public var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            ZStack {
-                Color.black
-                Image("ForestBackdrop")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
-
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-                    let elapsed = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                    Canvas { context, canvas in
-                        drawMoon(in: context, size: canvas, time: elapsed)
-                        drawCanopy(in: context, size: canvas, time: elapsed)
-                        drawFallingLeaves(in: context, size: canvas, time: elapsed)
-                    }
-                }
-
-                // Keep the original screen controls readable, without adding opaque cards.
-                LinearGradient(
-                    colors: [Color.black.opacity(0.12),
-                             Color.black.opacity(0.35),
-                             Color.black.opacity(0.18)],
-                    startPoint: .top, endPoint: .bottom
-                )
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-                    Canvas { context, canvas in
-                        drawWaterRipples(in: context, size: canvas, time: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate)
-                    }
-                    .frame(width: size.width, height: size.height)
-                }
-            }
-            .clipped()
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    // Position relative to the original artwork after aspect-fill cropping.
-    private func artworkPoint(_ x: CGFloat, _ y: CGFloat, in size: CGSize) -> CGPoint {
-        let source = CGSize(width: 852, height: 1846)
-        let scale = max(size.width / source.width, size.height / source.height)
-        return CGPoint(x: (size.width - source.width * scale) * 0.5 + x * scale,
-                       y: (size.height - source.height * scale) * 0.5 + y * scale)
-    }
-
-    // Animated water reflections on the forest backdrop.
-    // The effect is drawn behind the file cards and never changes the backdrop artwork.
-    private func drawWaterRipples(in context: GraphicsContext, size: CGSize, time: Double) {
-        guard size.width > 0, size.height > 0 else { return }
-
-        let waterTop = artworkPoint(0, 1510, in: size).y
-        let palette = [
-            Color(red: 0.72, green: 0.82, blue: 0.91),
-            Color(red: 0.42, green: 0.58, blue: 0.70),
-            Color(red: 0.62, green: 0.16, blue: 0.19)
-        ]
-
-        // Fine horizontal wavelets drift slowly, like reflected light on dark water.
-        for band in 0..<11 {
-            let bandIndex = CGFloat(band)
-            let yBase = waterTop + size.height * (0.008 + bandIndex * 0.014)
-            var wave = Path()
-            for step in 0...32 {
-                let x = size.width * (0.39 + 0.61 * CGFloat(step) / 32)
-                let phase = Double(band) * 0.72 + Double(step) * 0.19
-                let displacement = CGFloat(sin(time * 0.72 + phase)) * size.height * 0.004
-                    + CGFloat(sin(time * 0.39 + phase * 0.53)) * size.height * 0.0025
-                let point = CGPoint(x: x, y: yBase + displacement)
-                if step == 0 { wave.move(to: point) } else { wave.addLine(to: point) }
-            }
-            let color = palette[band % palette.count]
-            let fade = 0.48 + 0.22 * (0.5 + 0.5 * sin(time * 0.8 + Double(band)))
-            context.stroke(wave, with: .color(color.opacity(fade)),
-                           style: StrokeStyle(lineWidth: band.isMultiple(of: 3) ? 1.8 : 1.1,
-                                              lineCap: .round))
-        }
-
-        // Soft moving rings create the impression of small ripples on the surface.
-        for index in 0..<5 {
-            let seed = Double(index)
-            let progress = (time * 0.055 + seed * 0.23).truncatingRemainder(dividingBy: 1)
-            let center = CGPoint(
-                x: size.width * (0.50 + CGFloat((index * 19) % 40) / 100),
-                y: waterTop + size.height * (0.015 + CGFloat((index * 13) % 13) / 100)
-            )
-            let rx = size.width * (0.025 + CGFloat(progress) * 0.055)
-            let ry = size.height * (0.003 + CGFloat(progress) * 0.009)
-            let rect = CGRect(x: center.x - rx, y: center.y - ry,
-                              width: rx * 2, height: ry * 2)
-            let alpha = (1 - progress) * 0.78
-            context.stroke(Path(ellipseIn: rect),
-                           with: .color(palette[index % palette.count].opacity(alpha)),
-                           lineWidth: 1.5)
-        }
-    }
-
-    private func drawMoon(in context: GraphicsContext, size: CGSize, time: Double) {
-        let center = artworkPoint(670, 195, in: size)
-        let radius = max(size.width / 852, size.height / 1846) * 110
-        let intensity = 0.14 + 0.07 * sin(time * 1.3)
-        let region = CGRect(x: center.x - radius * 1.6, y: center.y - radius * 1.6,
-                            width: radius * 3.2, height: radius * 3.2)
-        context.fill(Path(ellipseIn: region), with: .radialGradient(
-            Gradient(colors: [.red.opacity(intensity), .red.opacity(intensity * 0.32), .clear]),
-            center: center, startRadius: radius * 0.25, endRadius: radius * 1.6
-        ))
-    }
-
-    private func leafPath(at p: CGPoint, length: CGFloat, width: CGFloat, angle: Double) -> Path {
-        var leaf = Path()
-        leaf.move(to: CGPoint(x: -length * 0.54, y: 0))
-        leaf.addQuadCurve(to: CGPoint(x: length * 0.54, y: 0),
-                          control: CGPoint(x: -length * 0.04, y: -width))
-        leaf.addQuadCurve(to: CGPoint(x: -length * 0.54, y: 0),
-                          control: CGPoint(x: length * 0.08, y: width))
-        leaf.closeSubpath()
-        let transform = CGAffineTransform(rotationAngle: CGFloat(angle))
-            .concatenating(CGAffineTransform(translationX: p.x, y: p.y))
-        return leaf.applying(transform)
-    }
-
-    // A small foreground canopy. Each branch pivots as one rigid shape:
-    // no warping, stretching, or transformation of the background image.
-    private func drawCanopy(in context: GraphicsContext, size: CGSize, time: Double) {
-        let specs: [(CGPoint, CGFloat, CGFloat, Double)] = [
-            (CGPoint(x: -size.width * 0.065, y: size.height * 0.19), size.width * 0.25, 1, 0.2),
-            (CGPoint(x: size.width * 1.04, y: size.height * 0.36), size.width * 0.22, -1, 2.0),
-            (CGPoint(x: -size.width * 0.04, y: size.height * 0.65), size.width * 0.23, 1, 4.1)
-        ]
-        for (anchor, length, direction, phase) in specs {
-            var local = context
-            local.translateBy(x: anchor.x, y: anchor.y)
-            local.rotate(by: .radians(0.045 * sin(time * 1.65 + phase)))
-            local.scaleBy(x: direction, y: 1)
-            var twig = Path()
-            twig.move(to: .zero)
-            twig.addQuadCurve(to: CGPoint(x: length, y: -length * 0.23),
-                              control: CGPoint(x: length * 0.46, y: length * 0.08))
-            local.stroke(twig, with: .color(Color(red: 0.055, green: 0.018, blue: 0.014)),
-                         style: StrokeStyle(lineWidth: max(1.2, length * 0.026), lineCap: .round))
-            for index in 0..<9 {
-                let t = CGFloat(index + 1) / 10
-                let stem = CGPoint(x: length * t, y: length * (-0.23 * t * t + 0.06 * sin(t * .pi)))
-                let side: CGFloat = index.isMultiple(of: 2) ? -1 : 1
-                let tip = CGPoint(x: stem.x + length * 0.11, y: stem.y + side * length * (0.09 + 0.05 * t))
-                var branch = Path()
-                branch.move(to: stem)
-                branch.addLine(to: tip)
-                local.stroke(branch, with: .color(Color(red: 0.09, green: 0.021, blue: 0.018)),
-                             lineWidth: max(0.6, length * 0.010))
-                let red = 0.26 + 0.12 * Double(index % 3)
-                let color = Color(red: red, green: 0.032, blue: 0.018).opacity(0.8)
-                local.fill(leafPath(at: tip, length: length * 0.115, width: length * 0.04,
-                                    angle: Double(side) * 0.75),
-                           with: .color(color))
-            }
-        }
-    }
-
-    // Deterministic trajectories: no timer-driven state, no spawning allocations;
-    // leaves descend continuously, drift sideways and rotate without changing shape.
-    private func drawFallingLeaves(in context: GraphicsContext, size: CGSize, time: Double) {
-        guard size.width > 0, size.height > 0 else { return }
-        let count = screen == .files ? 13 : 24
-        let unit = min(size.width, size.height)
-        for index in 0..<count {
-            let seed = Double(index + 1)
-            let speed = 0.055 + 0.012 * Double(index % 5)
-            let progress = (time * speed + seed * 0.61803398875).truncatingRemainder(dividingBy: 1)
-            let y = (CGFloat(progress) * 1.18 - 0.09) * size.height
-            let xBase = CGFloat((seed * 0.38196601125).truncatingRemainder(dividingBy: 1))
-            let drift = CGFloat(sin(time * 1.05 + seed * 2.1)) * unit * 0.055
-            let x = xBase * size.width + drift
-            let length = unit * (0.016 + CGFloat(index % 4) * 0.005)
-            let angle = time * (index.isMultiple(of: 2) ? 0.65 : -0.47) + seed
-            let alpha = min(0.78, max(0, min(progress * 6, (1 - progress) * 6)))
-            let color = Color(red: 0.65 + 0.07 * Double(index % 3),
-                              green: 0.065, blue: 0.035).opacity(alpha)
-            let shape = leafPath(at: CGPoint(x: x, y: y), length: length,
-                                 width: length * 0.32, angle: angle)
-            context.fill(shape, with: .color(color))
-        }
-    }
-}
 
 public struct ForestBrandTitle: View {
     public init() {}
@@ -2986,7 +2836,7 @@ struct TeusChatView: View {
                 Color.clear.frame(height:1).id("chat-bottom")
             }.padding(.horizontal,12).padding(.vertical,12)
         }.scrollDismissesKeyboard(.interactively)
-        .background(useLight ? canvas : Color.clear)
+        .background(Color.clear)
     }
 
     var body: some View {
@@ -3082,11 +2932,15 @@ struct TeusChatView: View {
             }
         }
         .background {
-            if useLight {
-                canvas.ignoresSafeArea()
-            } else {
-                ForestVisualTheme(screen: .files).ignoresSafeArea()
+            ZStack {
+                ApprovedForestBackground(isVisible: photoPreview == nil && !showProfile && !showGroupInfo)
+                // Preserve the existing light-theme option and readable dark text.
+                if useLight {
+                    Color.white.opacity(0.76).ignoresSafeArea()
+                }
             }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         .preferredColorScheme(useLight ? .light:.dark)
             .onChange(of: composing) { focused in if focused { showEmoji = false; showStickers = false } }
@@ -3140,6 +2994,10 @@ struct TeusChatView: View {
                             }
                             .frame(maxWidth:.infinity).padding(.vertical,18)
                             .background(bubble,in:RoundedRectangle(cornerRadius:20))
+
+                            if model.isAdmin {
+                                adminPanelEntry
+                            }
 
                             VStack(alignment:.leading,spacing:10) {
                                 Label("Pesquisar mensagens",systemImage:"magnifyingglass")
@@ -3198,55 +3056,7 @@ struct TeusChatView: View {
                                 Spacer()
                             }.padding(14).background(bubble,in:RoundedRectangle(cornerRadius:16))
 
-                            if model.isAdmin {
-                                VStack(alignment:.leading,spacing:12) {
-                                    Text("Administração do grupo").font(.headline).foregroundStyle(accent)
-                if model.isAdmin {
-                    GroupBox("Permissões do chat") {
-                        Button {
-                            Task { await model.updateNotice(model.pin, closed: !model.chatClosed) }
-                        } label: {
-                            Label(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
-                                  systemImage:model.chatClosed ? "lock.open.fill" : "lock.fill")
-                        }
-                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    GroupBox("Aviso fixado") {
-                        TextField("Aviso",text:$adminPin,axis:.vertical)
-                        Button("Fixar aviso") { Task { await model.updateNotice(adminPin, closed:model.chatClosed) } }
-                        Button("Remover aviso") { Task { if await model.updateNotice("", closed:model.chatClosed) { adminPin = "" } } }
-                    }
-                    GroupBox("Mensagem oficial") {
-                        TextField("Mensagem do ADMIN",text:$adminNotice,axis:.vertical)
-                        Button("Enviar como ADMIN") { Task { if await model.adminAction("send",["text":adminNotice]) { adminNotice = "" } } }.disabled(adminNotice.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-                    }
-                    GroupBox("Usuários") {
-                        Button("Atualizar usuários") { Task { await model.loadAdminUsers() } }
-                        ForEach(model.adminUsers) { user in
-                            VStack(alignment:.leading,spacing:8) {
-                                Text(user.name).font(.headline)
-                                Text(user.banned == 1 ? "Banido" : user.muted_until > Date().timeIntervalSince1970*1000 ? "Silenciado" : "Liberado").font(.caption).foregroundStyle(.secondary)
-                                HStack {
-                                    Button(user.banned == 1 ? "Desbanir":"Banir",role:user.banned == 1 ? nil:.destructive) { Task { await model.adminAction("moderate",["id":user.id,"action":user.banned == 1 ? "unban":"ban"]) } }.buttonStyle(.borderless)
-                                    Spacer()
-                                    Button(user.muted_until > Date().timeIntervalSince1970*1000 ? "Reativar":"Silenciar por 1 hora") { Task { await model.adminAction("moderate",["id":user.id,"action":user.muted_until > Date().timeIntervalSince1970*1000 ? "unmute":"mute"]) } }.buttonStyle(.borderless)
-                                }
-                            }
-                        }
-                    }
-                    Button("Limpar chat",role:.destructive) { confirmClear = true }
-                }
-                if !model.error.isEmpty { Text(model.error).foregroundStyle(.red).font(.caption) }
-                                }
-                                .disabled(model.sending)
-                                .buttonStyle(.bordered)
-                                .task { adminPin = model.pin; await model.loadAdminUsers() }
-                                .alert("Limpar todas as mensagens?",isPresented:$confirmClear) {
-                                    Button("Cancelar",role:.cancel) {}
-                                    Button("Limpar",role:.destructive) { Task { await model.adminAction("clear",["confirm":"LIMPAR"]) } }
-                                } message: { Text("Esta ação apagará o histórico e as mídias de todos os participantes. Os perfis e o aviso fixado serão preservados.") }
-                            }
+
 
                             Text("As informações de presença e mídias refletem os dados disponibilizados pelo chat nesta sessão.")
                                 .font(.caption2).foregroundStyle(ink.opacity(0.5))
@@ -3296,6 +3106,255 @@ struct TeusChatView: View {
                 }.preferredColorScheme(useLight ? .light:.dark)
             }
     }
+    // MARK: - Group administration (presentation only)
+
+    private var adminPanelEntry: some View {
+        NavigationLink {
+            adminPanel
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 44, height: 44)
+                    .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Administração do grupo")
+                        .font(.headline)
+                        .foregroundStyle(ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(model.chatClosed ? "Chat fechado para clientes" : "Chat aberto para clientes")
+                        .font(.caption)
+                        .foregroundStyle(ink.opacity(0.65))
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ink.opacity(0.45))
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(bubble, in: RoundedRectangle(cornerRadius: 16))
+            .contentShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("chat.admin.openPanel")
+    }
+
+    private var adminPanel: some View {
+        ScrollView {
+            if model.isAdmin {
+                VStack(alignment: .leading, spacing: 16) {
+                    if model.sending {
+                        HStack(spacing: 9) {
+                            ProgressView().tint(accent)
+                            Text("Salvando alterações…").font(.subheadline)
+                        }
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Salvando alterações")
+                    }
+                    if !model.error.isEmpty {
+                        Text(model.error)
+                            .font(.subheadline)
+                            .foregroundStyle(accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    adminSection("Permissões do chat", icon: "lock.shield") {
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(model.chatClosed ? Color.red : Color.green)
+                                .frame(width: 8, height: 8)
+                                .accessibilityHidden(true)
+                            Text(model.chatClosed ? "Fechado para clientes" : "Aberto para clientes")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.white)
+                            Spacer(minLength: 0)
+                        }
+                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.65))
+                            .fixedSize(horizontal: false, vertical: true)
+                        adminActionButton(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
+                                          icon: model.chatClosed ? "lock.open.fill" : "lock.fill",
+                                          tint: model.chatClosed ? .green : accent) {
+                            Task { await model.updateNotice(model.pin, closed: !model.chatClosed) }
+                        }
+                        .accessibilityIdentifier("chat.admin.toggleChat")
+                    }
+
+                    adminSection("Aviso fixado", icon: "pin.fill") {
+                        adminTextField("Escrever aviso", text: $adminPin)
+                        adminActionButton("Fixar aviso", icon: "pin.fill", primary: true) {
+                            Task { await model.updateNotice(adminPin, closed: model.chatClosed) }
+                        }
+                        .accessibilityIdentifier("chat.admin.pin")
+                        adminActionButton("Remover aviso", icon: "pin.slash", tint: .white) {
+                            Task { if await model.updateNotice("", closed: model.chatClosed) { adminPin = "" } }
+                        }
+                        .accessibilityIdentifier("chat.admin.unpin")
+                    }
+
+                    adminSection("Mensagem oficial", icon: "megaphone.fill") {
+                        adminTextField("Mensagem do ADMIN", text: $adminNotice)
+                        adminActionButton("Enviar como ADMIN", icon: "paperplane.fill", primary: true,
+                                          enabled: !adminNotice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                            Task { if await model.adminAction("send", ["text": adminNotice]) { adminNotice = "" } }
+                        }
+                        .accessibilityIdentifier("chat.admin.sendOfficial")
+                    }
+
+                    adminSection("Moderação de usuários", icon: "person.2.fill") {
+                        adminActionButton("Atualizar usuários", icon: "arrow.clockwise", tint: .white) {
+                            Task { await model.loadAdminUsers() }
+                        }
+                        .accessibilityIdentifier("chat.admin.refreshUsers")
+                        if model.adminUsers.isEmpty {
+                            Text("Nenhum usuário listado.")
+                                .font(.caption)
+                                .foregroundStyle(Color.white.opacity(0.65))
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 6)
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(model.adminUsers) { user in
+                                    Divider().overlay(Color.white.opacity(0.12))
+                                    adminUserRow(user)
+                                        .padding(.vertical, 12)
+                                }
+                            }
+                        }
+                    }
+
+                    adminSection("Histórico do chat", icon: "trash") {
+                        adminActionButton("Limpar chat", icon: "trash.fill", tint: accent, role: .destructive) {
+                            confirmClear = true
+                        }
+                        .accessibilityIdentifier("chat.admin.clearHistory")
+                    }
+                }
+                .padding(16)
+            } else {
+                Text("Acesso exclusivo para administradores.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.white.opacity(0.65))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(24)
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.black.ignoresSafeArea())
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("Administração")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard model.isAdmin else { return }
+            adminPin = model.pin
+            await model.loadAdminUsers()
+        }
+        .alert("Limpar todas as mensagens?", isPresented: $confirmClear) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Limpar", role: .destructive) {
+                Task { await model.adminAction("clear", ["confirm": "LIMPAR"]) }
+            }
+        } message: {
+            Text("Esta ação apagará o histórico e as mídias de todos os participantes. Os perfis e o aviso fixado serão preservados.")
+        }
+    }
+
+    private func adminSection<SectionContent: View>(_ title: String, icon: String,
+                                                    @ViewBuilder content: () -> SectionContent) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .foregroundStyle(Color.white)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color(white: 0.16), lineWidth: 0.75).allowsHitTesting(false) }
+    }
+
+    private func adminTextField(_ title: String, text: Binding<String>) -> some View {
+        TextField(title, text: text, axis: .vertical)
+            .font(.body)
+            .foregroundStyle(Color.white)
+            .lineLimit(2...5)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(white: 0.19), lineWidth: 0.75).allowsHitTesting(false) }
+            .disabled(model.sending)
+    }
+
+    private func adminActionButton(_ title: String, icon: String, tint: Color? = nil,
+                                   primary: Bool = false, enabled: Bool = true,
+                                   role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        let color = tint ?? accent
+        let active = enabled && !model.sending
+        return Button(role: role, action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(primary ? Color.white : color)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(Color.black, in: RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10)
+                    .strokeBorder(primary ? accent.opacity(0.65) : Color(white: 0.19), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .disabled(!active)
+        .opacity(active ? 1 : 0.45)
+    }
+
+    private func adminUserRow(_ user: TCAdminUser) -> some View {
+        let banned = user.banned == 1
+        let muted = user.muted_until > Date().timeIntervalSince1970 * 1000
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                avatarView(nil, name: user.name, color: accent, size: 34)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(user.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(banned ? "Banido" : muted ? "Silenciado" : "Liberado")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(banned ? accent : muted ? Color.orange : Color.green)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 8) {
+                adminActionButton(banned ? "Desbanir" : "Banir",
+                                  icon: banned ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus",
+                                  tint: banned ? .green : accent,
+                                  role: banned ? nil : .destructive) {
+                    Task { await model.adminAction("moderate", ["id": user.id, "action": user.banned == 1 ? "unban" : "ban"]) }
+                }
+                adminActionButton(muted ? "Reativar" : "Silenciar por 1 hora",
+                                  icon: muted ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                                  tint: muted ? .green : .orange) {
+                    Task { await model.adminAction("moderate", ["id": user.id, "action": user.muted_until > Date().timeIntervalSince1970 * 1000 ? "unmute" : "mute"]) }
+                }
+            }
+        }
+    }
+
     private func avatarView(_ encoded: String?, name: String, color: Color, size: CGFloat) -> some View {
         Group {
             if let encoded, let bytes = Data(base64Encoded:encoded), let image = UIImage(data:bytes) {
