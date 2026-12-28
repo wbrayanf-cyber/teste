@@ -519,28 +519,6 @@ private struct RoyalDashboardView: View {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     deviceInfoList
                     catalogPanel
-                    Button {
-                        showCommunityChat = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "bubble.left.and.bubble.right.fill")
-                                .font(.system(size: 19, weight: .semibold))
-                                .foregroundStyle(.red)
-                                .frame(width: 40, height: 40)
-                                .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
-                            Text("Chat da comunidade")
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.55))
-                        }
-                        .padding(12)
-                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Abre o chat de mensagens")
                     CommunityLinksButton()
                         .padding(.top, 3)
                     if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
@@ -562,6 +540,22 @@ private struct RoyalDashboardView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 5)
                 .allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                showCommunityChat = true
+            } label: {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 54, height: 54)
+                    .background(Color.red, in: Circle())
+                    .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Chat da comunidade")
+            .padding(.trailing, 16)
+            .padding(.bottom, 16)
         }
         .background { ForestVisualTheme(screen: .files).ignoresSafeArea() }
         .preferredColorScheme(.dark)
@@ -645,7 +639,7 @@ private struct RoyalDashboardView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black, in: RoundedRectangle(cornerRadius: 20))
+        .background(Color.clear, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
                 .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
@@ -1278,55 +1272,64 @@ struct ChatGPTHomeView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
-            tabButton("ChatGPT", icon: "chatgpt-blossom", index: 0)
-            tabButton("Explorar", icon: "safari", index: 1)
-            tabButton("Biblioteca", icon: "folder", index: 2)
+        HStack(spacing: 20) {
+            tabButton("ChatGPT", icon: "house.fill", index: 0)
+            tabButton("Explorar", icon: "explore-mark", index: 1)
+            tabButton("Biblioteca", icon: "grid-mark", index: 2)
         }
+        .frame(maxWidth: .infinity)
         .padding(.top, 9).padding(.bottom, 5)
         .background(Color.black.ignoresSafeArea(edges: .bottom))
     }
 
     private func tabButton(_ title: String, icon: String, index: Int) -> some View {
         Button { withAnimation(.easeInOut(duration: 0.16)) { selectedTab = index }; inputFocused = false } label: {
-            VStack(spacing: 5) {
-                if icon == "chatgpt-blossom" {
-                    ChatGPTBlossomMark()
-                        .stroke(selectedTab == index ? Color.white : Color.white.opacity(0.48),
-                                style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-                        .frame(width: 21, height: 21)
+            Group {
+                if icon == "explore-mark" {
+                    ExploreTabMark().stroke(style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                        .frame(width: 23, height: 23)
+                } else if icon == "grid-mark" {
+                    VStack(spacing: 3) {
+                        ForEach(0..<2) { _ in
+                            HStack(spacing: 3) {
+                                ForEach(0..<2) { _ in Circle().strokeBorder(lineWidth: 2).frame(width: 8, height: 8) }
+                            }
+                        }
+                    }
                 } else {
-                    Image(systemName: icon)
-                        .font(.system(size: 19, weight: selectedTab == index ? .semibold : .regular))
+                    Image(systemName: icon).font(.system(size: 22, weight: .semibold))
                 }
-                Text(title).font(.system(size: 11, weight: selectedTab == index ? .semibold : .regular))
-            }.foregroundStyle(selectedTab == index ? .white : .white.opacity(0.48))
-                .frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+            }
+            .foregroundStyle(selectedTab == index ? Color.white : Color(white: 0.52))
+            .frame(width: 70, height: 44)
+            .background(selectedTab == index ? Color(white: 0.27) : Color.clear, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selectedTab == index ? .isSelected : [])
     }
 
-    private struct ChatGPTBlossomMark: Shape {
+    private struct ExploreTabMark: Shape {
         func path(in rect: CGRect) -> Path {
-            let side = min(rect.width, rect.height)
-            let center = CGPoint(x: rect.midX, y: rect.midY)
-            let orbit = side * 0.205
-            let radius = side * 0.245
+            let w = rect.width, h = rect.height
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x*w, y: y*h) }
             var path = Path()
-
-            // Six interlocking rounded loops form a compact blossom/knot mark.
-            for index in 0..<6 {
-                let angle = Double(index) * (.pi / 3) - .pi / 2
-                let loopCenter = CGPoint(
-                    x: center.x + CGFloat(cos(angle)) * orbit,
-                    y: center.y + CGFloat(sin(angle)) * orbit
-                )
-                let start = CGFloat(angle) - .pi * 0.72
-                let end = CGFloat(angle) + .pi * 0.72
-                path.addArc(center: loopCenter, radius: radius,
-                            startAngle: .radians(Double(start)),
-                            endAngle: .radians(Double(end)),
-                            clockwise: false)
-            }
+            path.move(to: p(0.5, 0.09))
+            path.addQuadCurve(to: p(0.76, 0.15), control: p(0.64, -0.01))
+            path.addQuadCurve(to: p(0.91, 0.39), control: p(0.95, 0.17))
+            path.addQuadCurve(to: p(0.91, 0.65), control: p(1.02, 0.53))
+            path.addQuadCurve(to: p(0.68, 0.87), control: p(0.92, 0.86))
+            path.addQuadCurve(to: p(0.39, 0.91), control: p(0.55, 1.02))
+            path.addQuadCurve(to: p(0.15, 0.75), control: p(0.17, 0.96))
+            path.addQuadCurve(to: p(0.09, 0.47), control: p(0.01, 0.64))
+            path.addQuadCurve(to: p(0.23, 0.23), control: p(0.02, 0.27))
+            path.addQuadCurve(to: p(0.5, 0.09), control: p(0.30, 0.03))
+            path.closeSubpath()
+            path.move(to: p(0.25, 0.48))
+            path.addQuadCurve(to: p(0.43, 0.48), control: p(0.34, 0.35))
+            path.move(to: p(0.57, 0.43))
+            path.addQuadCurve(to: p(0.75, 0.43), control: p(0.66, 0.30))
             return path
         }
     }
@@ -1945,8 +1948,8 @@ private struct DashboardFileRowContent: View, Equatable {
         .padding(.trailing, 18)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: texture ? 112 : 81)
-        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 18))
+        .frame(height: texture ? 106 : 77)
+        .background(Color.black.opacity(0.40), in: RoundedRectangle(cornerRadius: 18))
         .contentShape(RoundedRectangle(cornerRadius: 18))
     }
 }
@@ -2131,9 +2134,9 @@ public struct ForestVisualTheme: View {
 
                 // Keep the original screen controls readable, without adding opaque cards.
                 LinearGradient(
-                    colors: [Color.black.opacity(screen == .files ? 0.44 : 0.12),
-                             Color.black.opacity(screen == .files ? 0.68 : 0.35),
-                             Color.black.opacity(screen == .files ? 0.55 : 0.18)],
+                    colors: [Color.black.opacity(0.12),
+                             Color.black.opacity(0.35),
+                             Color.black.opacity(0.18)],
                     startPoint: .top, endPoint: .bottom
                 )
             }
@@ -2916,7 +2919,7 @@ struct TeusChatView: View {
             }.accessibilityLabel("Fechar chat")
             Button { showGroupInfo = true } label: {
                 HStack(spacing:8) {
-                    Image("LoginBrand").resizable().scaledToFill().frame(width:38,height:38)
+                    Image("ChatGroupBrand").resizable().scaledToFill().frame(width:38,height:38)
                         .clipShape(Circle()).padding(2).overlay(Circle().stroke(accent,lineWidth:1.5))
                     VStack(alignment:.leading,spacing:3) {
                         Text("Comunidade TEUS7X").font(.system(size:17,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.75)
@@ -2977,7 +2980,7 @@ struct TeusChatView: View {
                 Color.clear.frame(height:1).id("chat-bottom")
             }.padding(.horizontal,12).padding(.vertical,12)
         }.scrollDismissesKeyboard(.interactively)
-        .background(canvas)
+        .background(useLight ? canvas : Color.clear)
     }
 
     var body: some View {
@@ -3071,7 +3074,15 @@ struct TeusChatView: View {
                 }
             }
             }
-        }.background(canvas.ignoresSafeArea()).preferredColorScheme(useLight ? .light:.dark)
+        }
+        .background {
+            if useLight {
+                canvas.ignoresSafeArea()
+            } else {
+                ForestVisualTheme(screen: .files).ignoresSafeArea()
+            }
+        }
+        .preferredColorScheme(useLight ? .light:.dark)
             .onChange(of: composing) { focused in if focused { showEmoji = false; showStickers = false } }
             .task(id: scenePhase == .active) {
                 guard scenePhase == .active else { return }
@@ -3109,7 +3120,7 @@ struct TeusChatView: View {
                     ScrollView {
                         VStack(spacing:16) {
                             VStack(spacing:10) {
-                                Image("LoginBrand").resizable().scaledToFill()
+                                Image("ChatGroupBrand").resizable().scaledToFill()
                                     .frame(width:88,height:88).clipShape(Circle())
                                     .overlay(Circle().stroke(accent,lineWidth:2))
                                     .shadow(color:accent.opacity(0.25),radius:14)
