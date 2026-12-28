@@ -7,8 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		ABF0A1000000000000000001 /* ApprovedForestBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABF0A1000000000000000002; };
-		ABF0A1000000000000000003 /* Floresta_Fluxo_Continuo.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = ABF0A1000000000000000004; };
         F31050000000000000000101 /* worse_query.m in Sources */ = {isa = PBXBuildFile; fileRef = F31050000000000000000102; };
         F31050000000000000000104 /* WorseQueryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31050000000000000000105; };
 		3105F803 /* BundledPatches in Resources */ = {isa = PBXBuildFile; fileRef = 3105F804; };
@@ -83,8 +81,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		ABF0A1000000000000000002 /* ApprovedForestBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovedForestBackground.swift; sourceTree = "<group>"; };
-		ABF0A1000000000000000004 /* Floresta_Fluxo_Continuo.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = Floresta_Fluxo_Continuo.mp4; sourceTree = "<group>"; };
         F31050000000000000000102 /* worse_query.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = worse_query.m; sourceTree = "<group>"; };
         F31050000000000000000103 /* worse_query.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = worse_query.h; sourceTree = "<group>"; };
         F31050000000000000000105 /* WorseQueryAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorseQueryAccess.swift; sourceTree = "<group>"; };
@@ -204,8 +200,6 @@
 				3105A060 /* Info.plist */,
 				3105A020 /* App.swift */,
 				3105A021 /* ContentView.swift */,
-				ABF0A1000000000000000002 /* ApprovedForestBackground.swift */,
-				ABF0A1000000000000000004 /* Floresta_Fluxo_Continuo.mp4 */,
 				3105M100 /* Sistema_Key_Cloudflare.swift */,
 				3105A403 /* exploit */,
 				3105A404 /* views */,
@@ -390,7 +384,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				3105A211,
-				ABF0A1000000000000000003 /* Floresta_Fluxo_Continuo.mp4 in Resources */,
 				3105A228,
 				3105F803 /* BundledPatches in Resources */,
 			);
@@ -403,7 +396,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				ABF0A1000000000000000001 /* ApprovedForestBackground.swift in Sources */,
 				3105A200, 3105A201, 3105M200, 3105A203, 3105A204,
 				3105A205, 3105A206, 3105A207, 3105A209,
 				3105A210, F31050000000000000000101, F31050000000000000000104, 3105A220, 3105A221, 3105A222, 3105A223,

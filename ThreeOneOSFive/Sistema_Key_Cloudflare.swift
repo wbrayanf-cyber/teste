@@ -419,7 +419,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     }
                     .font(.footnote.weight(.semibold))
                     if !update.notes.isEmpty {
-                        Divider().overlay(Color(white: 0.22))
+                        Rectangle().fill(externalThinOutline).frame(height: 0.9)
                         Text(update.notes)
                             .font(.subheadline)
                             .foregroundStyle(Color(white: 0.85))
@@ -446,7 +446,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .padding(24)
                 .frame(maxWidth: 370)
                 .background(Color(white: 0.045), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(white: 0.18), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(externalThinOutline, lineWidth: 0.9))
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
               }
@@ -509,7 +509,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             .ignoresSafeArea(.keyboard, edges: .bottom)
             .allowsHitTesting(false)
         }
-        .background { ApprovedForestBackground() }
+        .background { Color.black.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
@@ -581,7 +581,7 @@ struct LicenseGateCloudflare<Content: View>: View {
             .overlay {
                 RoundedRectangle(cornerRadius: fieldCornerRadius)
                     .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
-                                  Color.white.opacity(0.20), lineWidth: 1)
+                                  externalThinOutline, lineWidth: 0.9)
             }
 
             Button(action: submit) {
@@ -615,7 +615,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
                 .overlay {
                     Capsule()
-                        .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
                 }
                 .contentShape(Capsule())
             }

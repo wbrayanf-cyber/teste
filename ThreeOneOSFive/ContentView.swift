@@ -7,7 +7,9 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-private let dashboardOutlineRed = Color(red: 0.35, green: 0.07, blue: 0.12)
+private let dashboardOutline = Color(white: 0.18)
+let externalThinOutline = Color(red: 0.35, green: 0.07, blue: 0.12)
+private let dashboardSectionOutline = externalThinOutline
 
 struct ContentView: View {
     @EnvironmentObject private var patchStore: PatchProjectStore
@@ -51,7 +53,7 @@ private struct DashboardLEDBorder: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18)
-                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : dashboardOutlineRed,
+                .strokeBorder(active ? Color(red: 0.48, green: 0.075, blue: 0.13) : externalThinOutline,
                               lineWidth: 0.9)
             if animated && visible {
                 DashboardNativeLEDStroke(active: active)
@@ -112,7 +114,7 @@ private final class DashboardLEDLayerView: UIView {
         guard configuredActive != active else { return }
         configuredActive = active
         let base = UIColor.clear
-        let highlight = UIColor(red: 1, green: active ? 0.065 : 0.025, blue: 0.035, alpha: 1)
+        let highlight = UIColor(red: active ? 0.82 : 0.60, green: 0.06, blue: 0.10, alpha: 1)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.colors = [
@@ -120,7 +122,7 @@ private final class DashboardLEDLayerView: UIView {
             highlight.withAlphaComponent(0.25).cgColor,
             highlight.withAlphaComponent(0.85).cgColor,
             highlight.cgColor,
-            UIColor(red: 1, green: 0.12, blue: 0.08, alpha: 1).cgColor,
+            UIColor(red: active ? 0.94 : 0.73, green: 0.09, blue: 0.13, alpha: 1).cgColor,
             highlight.cgColor,
             highlight.withAlphaComponent(0.20).cgColor,
             base.cgColor
@@ -181,7 +183,7 @@ private struct CategoryActionButtonStyle: ButtonStyle {
 
 // Equal measured status-card widths and heights, independent of their labels.
 private struct EqualStatusCardGrid: Layout {
-    private let spacing: CGFloat = 6
+    private let spacing: CGFloat = 8
     private let minimumCardHeight: CGFloat = 54
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -301,7 +303,7 @@ private struct RoyalDashboardView: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(tint.opacity(0.70), lineWidth: 0.75)
+                .strokeBorder(dashboardOutline, lineWidth: 0.9)
         }
         .overlay(alignment: .leading) {
             Capsule()
@@ -373,15 +375,19 @@ private struct RoyalDashboardView: View {
                         tint: supported ? .green : .red, color: supported ? .green : .red)
                 remainingDaysRow
             }
-            .padding(3)
-            .overlay {
-                RoundedRectangle(cornerRadius: 18)
-                    .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
         }
+        .padding(7)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 18)
+                .fill(Color.black.opacity(0.12))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     @State private var catalogRefreshPending = true
@@ -552,7 +558,7 @@ private struct RoyalDashboardView: View {
             .padding(.trailing, 16)
             .padding(.bottom, 16)
         }
-        .background { ApprovedForestBackground(isVisible: !showCommunityChat) }
+        .background { Color.black.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
         .preferredColorScheme(.dark)
         .task {
             prepareBundledImports()
@@ -623,10 +629,18 @@ private struct RoyalDashboardView: View {
     }
 
     private var catalogPanel: some View {
-        VStack(spacing: 0) {
-            // The tab bar is the first row of the file section, not a sticky header.
+        // Two independent sections below the separately outlined status grid.
+        VStack(spacing: 16) {
             middleCategoryBar
                 .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18)
+                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .accessibilityIdentifier("dashboardTabsSection")
 
             VStack(alignment: .leading, spacing: 16) {
                 categoryPanel
@@ -635,18 +649,18 @@ private struct RoyalDashboardView: View {
                     .padding(.top, 7)
             }
             .padding(.horizontal, 12)
-            .padding(.top, 4)
+            .padding(.top, 8)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .accessibilityIdentifier("dashboardFilesSection")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // One outline around the tabs and files; the status keeps its own outline.
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
     }
 
     private var middleCategoryBar: some View {
@@ -728,10 +742,10 @@ private struct RoyalDashboardView: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
             if texture {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.red)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
                     Text("Apenas ative e mantenha ativado. Se o pacote do personagem não estiver baixado, a textura não funcionará.")
@@ -740,23 +754,23 @@ private struct RoyalDashboardView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
                 .accessibilityIdentifier("textureInstructions")
             }
             if ["FF NORMAL", "FF MAX", "HOLOGRAMA"].contains(selectedCategory) {
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.red)
                         .padding(.top, 1)
                         .accessibilityHidden(true)
                     Text("Entre no jogo e aguarde até atingir 40%. Volte aqui e ative o patch desejado. Em seguida, retorne ao jogo e aguarde até chegar ao lobby. Quando chegar, volte aqui, desative o patch e retorne ao jogo.")
@@ -765,13 +779,13 @@ private struct RoyalDashboardView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -1280,7 +1294,7 @@ struct ChatGPTHomeView: View {
         .padding(.leading, 10).padding(.trailing, 7).padding(.vertical, 5)
         .frame(minHeight: 44)
         .background(Color(red: 0.13, green: 0.13, blue: 0.13), in: RoundedRectangle(cornerRadius: 23, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+        .overlay { RoundedRectangle(cornerRadius: 23, style: .continuous).strokeBorder(externalThinOutline, lineWidth: 0.9) }
     }
 
     private var bottomBar: some View {
@@ -1844,18 +1858,29 @@ private struct CallProtectedDashboard: View {
 }
 
 private struct CommunityLinksButton: View {
+    private struct ResourceLink: Identifiable {
+        let title: String
+        let icon: String
+        let destination: String
+        var id: String { destination }
+    }
+
     @State private var showing = false
     private let crimson = Color(red: 0.87, green: 0.035, blue: 0.105)
-    private let links = [
-        ("Grupo de chat", "person.3.fill", "https://chat.whatsapp.com/GqofVhibOEC5xQOHjH9a17?s=cl&p=i&iam=2"),
-        ("Canal de atualizações", "megaphone.fill", "https://whatsapp.com/channel/0029VbDxKHz11ulJbTQFFV0P")
+    private let youtubeRed = Color(red: 1, green: 0.12, blue: 0.16)
+    private let whatsappGreen = Color(red: 0.15, green: 0.82, blue: 0.40)
+
+    // Add the user's YouTube URLs here once supplied. An empty list never opens a fake link.
+    private let tutorials: [ResourceLink] = []
+    private let groups: [ResourceLink] = [
+        ResourceLink(title: "Grupo de chat", icon: "person.3.fill", destination: "https://chat.whatsapp.com/GqofVhibOEC5xQOHjH9a17?s=cl&p=i&iam=2")
     ]
 
     var body: some View {
         Button { showing = true } label: {
             HStack(spacing: 12) {
-                Image(systemName: "person.3.fill").font(.system(size: 17, weight: .semibold))
-                Text("Meus grupos").font(.system(size: 16, weight: .semibold, design: .rounded))
+                Image(systemName: "book.closed.fill").font(.system(size: 17, weight: .semibold))
+                Text("Tutoriais e Grupos").font(.system(size: 16, weight: .semibold, design: .rounded))
                 Spacer()
                 Image(systemName: "chevron.up").font(.system(size: 12, weight: .bold))
             }
@@ -1868,44 +1893,121 @@ private struct CommunityLinksButton: View {
         }
         .buttonStyle(CategoryActionButtonStyle())
         .sheet(isPresented: $showing) {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(spacing: 12) {
                 HStack {
-                    Text("Meus grupos").font(.title2.bold())
+                    Text("Tutoriais e Grupos")
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .foregroundStyle(.white)
                     Spacer()
                     Button { showing = false } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.title2).foregroundStyle(.secondary)
+                            .font(.title2)
+                            .foregroundStyle(Color(white: 0.62))
                             .frame(width: 44, height: 44)
-                    }.accessibilityLabel("Fechar")
-                }
-                ForEach(links.indices, id: \.self) { index in
-                    let item = links[index]
-                    if let url = URL(string: item.2) {
-                        Link(destination: url) {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.1)
-                                    .foregroundStyle(.white)
-                                    .frame(width: 40, height: 40)
-                                    .background(crimson, in: Circle())
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.0).font(.headline).foregroundStyle(.white)
-                                    Text("WhatsApp").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "arrow.up.right").foregroundStyle(.white)
-                            }
-                            .padding(14)
-                            .background(Color(white: 0.11), in: RoundedRectangle(cornerRadius: 18))
-                        }.buttonStyle(.plain)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Fechar")
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if !tutorials.isEmpty {
+                            resourceSection(title: "Tutoriais", icon: "play.rectangle.fill",
+                                            platform: "YouTube", tint: youtubeRed, items: tutorials,
+                                            emptyMessage: "Nenhum tutorial cadastrado.")
+                        }
+                        resourceSection(title: "Meus grupos", icon: "person.3.fill",
+                                        platform: "WhatsApp", tint: whatsappGreen, items: groups,
+                                        emptyMessage: "Nenhum grupo cadastrado.")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+                }
             }
-            .padding(20)
-            .background(Color(white: 0.05).ignoresSafeArea())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color.black.ignoresSafeArea())
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .preferredColorScheme(.dark)
+        }
+    }
+
+    private func resourceSection(title: String, icon: String, platform: String,
+                                 tint: Color, items: [ResourceLink], emptyMessage: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(title, systemImage: icon)
+                .font(.system(.subheadline, design: .rounded).weight(.bold))
+                .foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
+
+            if items.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 34, height: 34)
+                        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                    Text(emptyMessage)
+                        .font(.footnote)
+                        .foregroundStyle(Color(white: 0.65))
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(white: 0.055), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                        .allowsHitTesting(false)
+                }
+            } else {
+                ForEach(items) { item in
+                    if let url = URL(string: item.destination),
+                       url.scheme?.lowercased() == "https" {
+                        Link(destination: url) {
+                            HStack(spacing: 10) {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(tint)
+                                    .frame(width: 34, height: 34)
+                                    .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                    Text(platform)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(Color(white: 0.60))
+                                }
+                                Spacer(minLength: 6)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color(white: 0.58))
+                            }
+                            .padding(9)
+                            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                            .background(Color(white: 0.055), in: RoundedRectangle(cornerRadius: 12))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                                    .allowsHitTesting(false)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black, in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -1944,7 +2046,7 @@ private struct DashboardFileRowContent: View, Equatable {
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
                 .overlay {
                     RoundedRectangle(cornerRadius: texture ? 13 : 12)
-                        .strokeBorder(Color(red: 0.26, green: 0.035, blue: 0.055), lineWidth: 1)
+                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -2145,7 +2247,7 @@ public struct ForestGlassSurface: ViewModifier {
         }
         .overlay {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
+                .strokeBorder(externalThinOutline, lineWidth: 0.9)
         }
     }
 }
@@ -2659,7 +2761,7 @@ struct TeusChatView: View {
         .padding(.vertical,5).padding(.horizontal,8)
         .frame(maxWidth:.infinity,alignment:.leading)
         .background(Color(white:0.15),in:RoundedRectangle(cornerRadius:9))
-        .overlay(RoundedRectangle(cornerRadius:9).stroke(Color(white:0.24),lineWidth:0.7)).overlay(alignment:.leading) { Capsule().fill(Color.gray).frame(width:3) }
+        .overlay(RoundedRectangle(cornerRadius:9).strokeBorder(externalThinOutline,lineWidth:0.9)).overlay(alignment:.leading) { Capsule().fill(Color.gray).frame(width:3) }
     }
 
     private func timeLabel(_ m:TCMessage) -> some View {
@@ -2771,7 +2873,7 @@ struct TeusChatView: View {
         }
         .foregroundStyle(ink).padding(.horizontal,12).padding(.vertical,9)
         .background(useLight ? Color.white : Color(white:0.035))
-        .overlay(alignment:.bottom) { Divider() }
+        .overlay(alignment:.bottom) { Rectangle().fill(externalThinOutline).frame(height: 0.9) }
     }
 
     private var conversation: some View {
@@ -2810,7 +2912,7 @@ struct TeusChatView: View {
                         Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(Color.white)
                         Text(model.pin).font(.subheadline).foregroundStyle(Color.white).frame(maxWidth:.infinity,alignment:.leading)
                     }
-                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).stroke(Color(white:0.24),lineWidth:0.8)).padding(.horizontal,12).padding(.top,8)
+                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(externalThinOutline,lineWidth:0.9)).padding(.horizontal,12).padding(.top,8)
             }
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
             if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
@@ -2881,20 +2983,20 @@ struct TeusChatView: View {
                                     .foregroundStyle(showEmoji ? accent : ink.opacity(0.65))
                             }.accessibilityLabel("Emojis")
                         }.background(bubble,in:RoundedRectangle(cornerRadius:22,style:.continuous))
-                         .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).stroke(ink.opacity(0.07)))
+                         .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(externalThinOutline,lineWidth:0.9))
                         if replyTarget == nil && draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
                             Button { showEmoji = false; showStickers = false; Task { await voice.begin() } } label: { Image(systemName:"mic.fill").font(.system(size:20,weight:.semibold)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(voice.permissionPending || model.sending).accessibilityLabel("Gravar áudio")
                         } else {
                             Button { sendReply() } label: { Image(systemName:"paperplane.fill").font(.system(size:20,weight:.semibold)).foregroundStyle(.white).frame(width:46,height:46).background(ruby,in:Circle()).shadow(color:accent.opacity(0.22),radius:6,y:3) }.disabled(model.sending || draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty).accessibilityLabel("Enviar mensagem")
                         }
-                    }.padding(.horizontal,12).padding(.vertical,10).background(canvas).overlay(alignment:.top) { Divider() }
+                    }.padding(.horizontal,12).padding(.vertical,10).background(canvas).overlay(alignment:.top) { Rectangle().fill(externalThinOutline).frame(height: 0.9) }
                 }
             }
             }
         }
         .background {
             ZStack {
-                ApprovedForestBackground(isVisible: photoPreview == nil && !showProfile && !showGroupInfo)
+                Color.black.ignoresSafeArea()
                 // Preserve the existing light-theme option and readable dark text.
                 if useLight {
                     Color.white.opacity(0.76).ignoresSafeArea()
@@ -3180,7 +3282,7 @@ struct TeusChatView: View {
                         } else {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(model.adminUsers) { user in
-                                    Divider().overlay(ink.opacity(0.06))
+                                    Rectangle().fill(externalThinOutline).frame(height: 0.9)
                                     adminUserRow(user)
                                         .padding(.vertical, 8)
                                 }
@@ -3234,7 +3336,7 @@ struct TeusChatView: View {
                 .foregroundStyle(ink.opacity(0.76))
                 .accessibilityAddTraits(.isHeader)
             content()
-            Divider().overlay(ink.opacity(0.05))
+            Rectangle().fill(externalThinOutline).frame(height: 0.9)
                 .padding(.top, 4)
         }
         .padding(.vertical, 5)
@@ -3258,7 +3360,7 @@ struct TeusChatView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(canvas, in: RoundedRectangle(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(ink.opacity(0.20), lineWidth: 0.75).allowsHitTesting(false) }
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(externalThinOutline, lineWidth: 0.9).allowsHitTesting(false) }
             .disabled(model.sending)
     }
 
@@ -3284,7 +3386,7 @@ struct TeusChatView: View {
             .background(canvas, in: RoundedRectangle(cornerRadius: 9))
             .overlay {
                 RoundedRectangle(cornerRadius: 9)
-                    .strokeBorder(primary ? accent.opacity(0.55) : ink.opacity(0.15), lineWidth: 0.75)
+                    .strokeBorder(externalThinOutline, lineWidth: 0.9)
                     .allowsHitTesting(false)
             }
             .contentShape(RoundedRectangle(cornerRadius: 9))
@@ -3385,7 +3487,7 @@ struct TeusChatView: View {
                 } else if highlightAdmin {
                     shape.fill(ruby)
                 } else {
-                    shape.fill(Color(white:0.135)).overlay(shape.stroke(Color(white:0.19),lineWidth:0.65))
+                    shape.fill(Color(white:0.135)).overlay(shape.strokeBorder(externalThinOutline,lineWidth:0.9))
                 }
 
             }
