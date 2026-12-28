@@ -218,6 +218,24 @@ private struct EqualStatusCardGrid: Layout {
     }
 }
 
+// Resolve the two parts of the files section in one coordinate space.
+// Anchor preferences avoid geometry-driven state updates during scroll.
+private struct DashboardFileSectionAnchors {
+    var tabs: Anchor<CGRect>? = nil
+    var content: Anchor<CGRect>? = nil
+}
+
+private struct DashboardFileSectionBoundary: PreferenceKey {
+    static var defaultValue: DashboardFileSectionAnchors { DashboardFileSectionAnchors() }
+
+    static func reduce(value: inout DashboardFileSectionAnchors,
+                       nextValue: () -> DashboardFileSectionAnchors) {
+        let next = nextValue()
+        if let tabs = next.tabs { value.tabs = tabs }
+        if let content = next.content { value.content = content }
+    }
+}
+
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
     @Environment(\.licenseExpiry) private var licenseExpiry
@@ -510,30 +528,16 @@ private struct RoyalDashboardView: View {
     ]
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { _ in
             VStack(spacing: 8) {
-                // Keep the phone status above the fixed category bar.
+                // Status has its own frame, separate from the files section.
                 deviceInfoList
                     .padding(.horizontal, 16)
                     .padding(.top, 43)
                     .fixedSize(horizontal: false, vertical: true)
-                middleCategoryBar
+                // The four fixed tabs are now inside the files section outline.
+                catalogPanel
                     .padding(.horizontal, 16)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .zIndex(1)
-                // Only the file list and its related controls scroll below the tabs.
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        catalogPanel
-                        CommunityLinksButton().padding(.top, 3)
-                        if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
-                        if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
-                    }
-                    .animation(nil, value: selectedCategory)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 76)
-                }
-                .accessibilityIdentifier("externalDashboardScroll")
             }
         }
         .overlay(alignment: .top) {
@@ -630,22 +634,68 @@ private struct RoyalDashboardView: View {
     }
 
     private var catalogPanel: some View {
-        // Enclose the tabs, file list and refresh button.
-        // The community button is outside this boundary.
-        VStack(alignment: .leading, spacing: 16) {
-            categoryPanel
-            BotaoAtualizar3105()
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.top, 7)
+        VStack(spacing: 0) {
+            // This header never participates in scrolling or category-content replacement.
+            middleCategoryBar
+                .padding(.horizontal, 8)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
+                .fixedSize(horizontal: false, vertical: true)
+                .anchorPreference(key: DashboardFileSectionBoundary.self, value: .bounds) {
+                    DashboardFileSectionAnchors(tabs: $0)
+                }
+                .zIndex(1)
+
+            ScrollViewReader { scroll in
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            categoryPanel
+                            BotaoAtualizar3105()
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.top, 7)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .anchorPreference(key: DashboardFileSectionBoundary.self, value: .bounds) {
+                            DashboardFileSectionAnchors(content: $0)
+                        }
+                        .id("dashboardCategoryContentStart")
+
+                        // Keep the community link after the catalog, outside its outline.
+                        CommunityLinksButton().padding(.top, 3)
+                        if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                        if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
+                    }
+                    .animation(nil, value: selectedCategory)
+                    .padding(.bottom, 76)
+                }
+                .accessibilityIdentifier("externalDashboardScroll")
+                .onChange(of: selectedCategory) { _ in
+                    // Selecting another category starts its list at the top without moving the tabs.
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        scroll.scrollTo("dashboardCategoryContentStart", anchor: .top)
+                    }
+                }
+            }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.clear, in: RoundedRectangle(cornerRadius: 20))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20)
-                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlayPreferenceValue(DashboardFileSectionBoundary.self) { anchors in
+            GeometryReader { geometry in
+                let tabsBottom = anchors.tabs.map { geometry[$0].maxY } ?? 0
+                let contentBottom = anchors.content.map { geometry[$0].maxY } ?? geometry.size.height
+                let outlineHeight = max(0, min(geometry.size.height, max(tabsBottom, contentBottom)))
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                    .frame(width: geometry.size.width, height: outlineHeight, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
@@ -1169,8 +1219,10 @@ struct ChatGPTHomeView: View {
                     .frame(width: 42, height: 42)
             }.accessibilityLabel("Abrir menu")
             Spacer()
-            Text(selectedTab == 0 ? "ChatGPT" : selectedTab == 1 ? "Explorar" : "Biblioteca")
-                .font(.system(size: 17, weight: .semibold))
+            if selectedTab != 0 {
+                Text(selectedTab == 1 ? "Explorar" : "Biblioteca")
+                    .font(.system(size: 17, weight: .semibold))
+            }
             Spacer()
             Button { newChat() } label: {
                 Image(systemName: "square.and.pencil").font(.system(size: 20, weight: .medium))
@@ -1282,13 +1334,13 @@ struct ChatGPTHomeView: View {
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 20) {
-            tabButton("ChatGPT", icon: "house.fill", index: 0)
+        HStack(spacing: 16) {
+            tabButton("Chat", icon: "house.fill", index: 0)
             tabButton("Explorar", icon: "explore-mark", index: 1)
             tabButton("Biblioteca", icon: "grid-mark", index: 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 9).padding(.bottom, 5)
+        .padding(.top, 6).padding(.bottom, 4)
         .background(Color.black.ignoresSafeArea(edges: .bottom))
     }
 
@@ -1296,24 +1348,25 @@ struct ChatGPTHomeView: View {
         Button { withAnimation(.easeInOut(duration: 0.16)) { selectedTab = index }; inputFocused = false } label: {
             Group {
                 if icon == "explore-mark" {
-                    ExploreTabMark().stroke(style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
-                        .frame(width: 23, height: 23)
+                    ExploreTabMark().stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                        .frame(width: 20, height: 20)
                 } else if icon == "grid-mark" {
                     VStack(spacing: 3) {
                         ForEach(0..<2) { _ in
                             HStack(spacing: 3) {
-                                ForEach(0..<2) { _ in Circle().strokeBorder(lineWidth: 2).frame(width: 8, height: 8) }
+                                ForEach(0..<2) { _ in Circle().strokeBorder(lineWidth: 1.7).frame(width: 7, height: 7) }
                             }
                         }
                     }
                 } else {
-                    Image(systemName: icon).font(.system(size: 22, weight: .semibold))
+                    Image(systemName: icon).font(.system(size: 19, weight: .semibold))
                 }
             }
             .foregroundStyle(selectedTab == index ? Color.white : Color(white: 0.52))
-            .frame(width: 70, height: 44)
+            .frame(width: 62, height: 38)
             .background(selectedTab == index ? Color(white: 0.27) : Color.clear, in: Capsule())
-            .contentShape(Capsule())
+            .frame(width: 62, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -2600,6 +2653,7 @@ private struct TCPhotoRow: View {
 
 struct TeusChatView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var adminDynamicType
     @AppStorage("license.savedKey") private var savedKey = ""
     @StateObject private var model = TCModel()
     @StateObject private var voice = TCVoice()
@@ -3103,7 +3157,7 @@ struct TeusChatView: View {
     private var adminPanel: some View {
         ScrollView {
             if model.isAdmin {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     if model.sending {
                         HStack(spacing: 9) {
                             ProgressView().tint(accent)
@@ -3131,10 +3185,6 @@ struct TeusChatView: View {
                                 .foregroundStyle(ink)
                             Spacer(minLength: 0)
                         }
-                        Text(model.chatClosed ? "Somente os administradores podem enviar mensagens." : "Os clientes podem enviar mensagens.")
-                            .font(.caption)
-                            .foregroundStyle(ink.opacity(0.65))
-                            .fixedSize(horizontal: false, vertical: true)
                         adminActionButton(model.chatClosed ? "Reabrir chat" : "Fechar chat para clientes",
                                           icon: model.chatClosed ? "lock.open.fill" : "lock.fill",
                                           tint: model.chatClosed ? .green : accent) {
@@ -3145,14 +3195,16 @@ struct TeusChatView: View {
 
                     adminSection("Aviso fixado", icon: "pin.fill") {
                         adminTextField("Escrever aviso", text: $adminPin)
-                        adminActionButton("Fixar aviso", icon: "pin.fill", primary: true) {
-                            Task { await model.updateNotice(adminPin, closed: model.chatClosed) }
+                        adminActionPair {
+                            adminActionButton("Fixar aviso", icon: "pin.fill", primary: true) {
+                                Task { await model.updateNotice(adminPin, closed: model.chatClosed) }
+                            }
+                            .accessibilityIdentifier("chat.admin.pin")
+                            adminActionButton("Remover aviso", icon: "pin.slash", tint: ink) {
+                                Task { if await model.updateNotice("", closed: model.chatClosed) { adminPin = "" } }
+                            }
+                            .accessibilityIdentifier("chat.admin.unpin")
                         }
-                        .accessibilityIdentifier("chat.admin.pin")
-                        adminActionButton("Remover aviso", icon: "pin.slash", tint: ink) {
-                            Task { if await model.updateNotice("", closed: model.chatClosed) { adminPin = "" } }
-                        }
-                        .accessibilityIdentifier("chat.admin.unpin")
                     }
 
                     adminSection("Mensagem oficial", icon: "megaphone.fill") {
@@ -3180,7 +3232,7 @@ struct TeusChatView: View {
                                 ForEach(model.adminUsers) { user in
                                     Divider().overlay(ink.opacity(0.06))
                                     adminUserRow(user)
-                                        .padding(.vertical, 12)
+                                        .padding(.vertical, 8)
                                 }
                             }
                         }
@@ -3193,7 +3245,8 @@ struct TeusChatView: View {
                         .accessibilityIdentifier("chat.admin.clearHistory")
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             } else {
                 Text("Acesso exclusivo para administradores.")
                     .font(.subheadline)
@@ -3225,28 +3278,37 @@ struct TeusChatView: View {
 
     private func adminSection<SectionContent: View>(_ title: String, icon: String,
                                                     @ViewBuilder content: () -> SectionContent) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon)
-                .font(.headline)
-                .foregroundStyle(ink)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(ink.opacity(0.76))
                 .accessibilityAddTraits(.isHeader)
             content()
+            Divider().overlay(ink.opacity(0.05))
+                .padding(.top, 4)
         }
-        .padding(14)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(bubble, in: RoundedRectangle(cornerRadius: 16))
-        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(ink.opacity(0.12), lineWidth: 0.75).allowsHitTesting(false) }
+        .background(canvas)
+    }
+
+    private func adminActionPair<PairContent: View>(@ViewBuilder content: () -> PairContent) -> some View {
+        let layout = adminDynamicType.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return layout { content() }
     }
 
     private func adminTextField(_ title: String, text: Binding<String>) -> some View {
-        TextField(title, text: text, axis: .vertical)
-            .font(.body)
+        TextField(title, text: text, prompt: Text(title).foregroundColor(ink.opacity(0.55)), axis: .vertical)
+            .font(.subheadline)
             .foregroundStyle(ink)
-            .lineLimit(2...5)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(canvas, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(ink.opacity(0.16), lineWidth: 0.75).allowsHitTesting(false) }
+            .lineLimit(1...4)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(canvas, in: RoundedRectangle(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(ink.opacity(0.20), lineWidth: 0.75).allowsHitTesting(false) }
             .disabled(model.sending)
     }
 
@@ -3256,38 +3318,38 @@ struct TeusChatView: View {
         let color = tint ?? accent
         let active = enabled && !model.sending
         return Button(role: role, action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(primary ? ink : color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 46)
-            .background(canvas, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(canvas, in: RoundedRectangle(cornerRadius: 9))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(primary ? accent.opacity(0.65) : ink.opacity(0.16), lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(primary ? accent.opacity(0.55) : ink.opacity(0.15), lineWidth: 0.75)
                     .allowsHitTesting(false)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
         .disabled(!active)
-        .opacity(active ? 1 : 0.45)
+        .opacity(active ? 1 : 0.60)
     }
 
     private func adminUserRow(_ user: TCAdminUser) -> some View {
         let banned = user.banned == 1
         let muted = user.muted_until > Date().timeIntervalSince1970 * 1000
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 10) {
-                avatarView(nil, name: user.name, color: accent, size: 34)
+                avatarView(nil, name: user.name, color: accent, size: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(user.name)
                         .font(.subheadline.weight(.semibold))
@@ -3299,14 +3361,14 @@ struct TeusChatView: View {
                 }
                 Spacer(minLength: 0)
             }
-            VStack(spacing: 8) {
+            adminActionPair {
                 adminActionButton(banned ? "Desbanir" : "Banir",
                                   icon: banned ? "person.crop.circle.badge.checkmark" : "person.crop.circle.badge.minus",
                                   tint: banned ? .green : accent,
                                   role: banned ? nil : .destructive) {
                     Task { await model.adminAction("moderate", ["id": user.id, "action": user.banned == 1 ? "unban" : "ban"]) }
                 }
-                adminActionButton(muted ? "Reativar" : "Silenciar por 1 hora",
+                adminActionButton(muted ? "Reativar" : "Silenciar 1h",
                                   icon: muted ? "speaker.wave.2.fill" : "speaker.slash.fill",
                                   tint: muted ? .green : .orange) {
                     Task { await model.adminAction("moderate", ["id": user.id, "action": user.muted_until > Date().timeIntervalSince1970 * 1000 ? "unmute" : "mute"]) }
