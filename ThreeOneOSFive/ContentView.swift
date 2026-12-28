@@ -45,59 +45,21 @@ private struct DashboardActiveUsersHeader: View {
     }
 }
 
-// Keep the original narrow red gradient, but move its angle with the
-// SwiftUI clock instead of relying on a representable layer's rotation.
+// Animação original em Core Animation, com a paleta vermelha atual.
+// Substitui o componente visual anterior DashboardLEDBorder.
+
 private struct DashboardLEDBorder: View {
     let active: Bool
     let animated: Bool
     @State private var visible = false
-
-    private var sweepGradient: Gradient {
-        // Dark red at rest, a long tapered crimson trail, and a small pale glint.
-        let highlight = Color(red: active ? 0.96 : 0.84, green: 0.012, blue: 0.025)
-        let peak = Color(red: 1.0, green: 0.035, blue: 0.055)
-        return Gradient(stops: [
-            .init(color: .clear, location: 0.0),
-            .init(color: .clear, location: 0.34),
-            .init(color: highlight.opacity(0.12), location: 0.42),
-            .init(color: highlight.opacity(0.46), location: 0.52),
-            .init(color: highlight.opacity(0.83), location: 0.62),
-            .init(color: highlight, location: 0.75),
-            .init(color: peak, location: 0.845),
-            .init(color: peak, location: 0.861),
-            .init(color: Color(red: 1, green: 0.86, blue: 0.87), location: 0.87),
-            .init(color: peak, location: 0.879),
-            .init(color: highlight.opacity(0.30), location: 0.91),
-            .init(color: .clear, location: 0.96),
-            .init(color: .clear, location: 1.0)
-        ])
-    }
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(active ? Color(red: 0.48, green: 0.022, blue: 0.036) : dashboardFileOutline,
                               lineWidth: 0.9)
-
-            if animated {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !visible)) { timeline in
-                    let rotation = 360.0 * (timeline.date.timeIntervalSinceReferenceDate / 3.5)
-                        .truncatingRemainder(dividingBy: 1.0)
-                    let sweep = AngularGradient(
-                        gradient: sweepGradient,
-                        center: .center,
-                        startAngle: .degrees(rotation),
-                        endAngle: .degrees(rotation + 360.0)
-                    )
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18)
-                            .strokeBorder(sweep, lineWidth: 1.25)
-                            .blur(radius: 1.3)
-                            .opacity(0.42)
-                        RoundedRectangle(cornerRadius: 18)
-                            .strokeBorder(sweep, lineWidth: 1.0)
-                    }
-                }
+            if animated && visible {
+                DashboardNativeLEDStroke(active: active)
             }
         }
         .onAppear { visible = true }
@@ -105,6 +67,111 @@ private struct DashboardLEDBorder: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+private struct DashboardNativeLEDStroke: UIViewRepresentable {
+    let active: Bool
+
+    func makeUIView(context: Context) -> DashboardLEDLayerView {
+        let view = DashboardLEDLayerView(frame: .zero)
+        view.configure(active: active)
+        return view
+    }
+
+    func updateUIView(_ uiView: DashboardLEDLayerView, context: Context) {
+        uiView.configure(active: active)
+    }
+
+    static func dismantleUIView(_ uiView: DashboardLEDLayerView, coordinator: ()) {
+        uiView.stopLED()
+    }
+}
+
+private final class DashboardLEDLayerView: UIView {
+    private let borderContainer = CALayer()
+    private let gradient = CAGradientLayer()
+    private let outline = CAShapeLayer()
+    private var configuredActive: Bool?
+    private let animationKey = "dashboard-led"
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        gradient.type = .conic
+        gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+        gradient.endPoint = CGPoint(x: 0.5, y: 0)
+        gradient.locations = [0, 0.34, 0.42, 0.52, 0.62, 0.75, 0.845, 0.861, 0.87, 0.879, 0.91, 0.96, 1]
+        outline.fillColor = UIColor.clear.cgColor
+        outline.strokeColor = UIColor.white.cgColor
+        outline.lineWidth = 1.0
+        borderContainer.mask = outline
+        borderContainer.addSublayer(gradient)
+        layer.addSublayer(borderContainer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("DashboardLEDLayerView is programmatic") }
+
+    func configure(active: Bool) {
+        guard configuredActive != active else { return }
+        configuredActive = active
+        let base = UIColor.clear
+        let highlight = UIColor(red: active ? 0.96 : 0.84, green: 0.012, blue: 0.025, alpha: 1)
+        let peak = UIColor(red: 1.0, green: 0.035, blue: 0.055, alpha: 1)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.colors = [
+            base.cgColor, base.cgColor,
+            highlight.withAlphaComponent(0.12).cgColor,
+            highlight.withAlphaComponent(0.46).cgColor,
+            highlight.withAlphaComponent(0.83).cgColor,
+            highlight.cgColor,
+            peak.cgColor, peak.cgColor,
+            UIColor(red: 1, green: 0.86, blue: 0.87, alpha: 1).cgColor,
+            peak.cgColor,
+            highlight.withAlphaComponent(0.30).cgColor,
+            base.cgColor, base.cgColor
+        ]
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 2, bounds.height > 2 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        borderContainer.frame = bounds
+        outline.frame = borderContainer.bounds
+        outline.path = UIBezierPath(roundedRect: borderContainer.bounds.insetBy(dx: 0.5, dy: 0.5),
+                                    cornerRadius: 17.5).cgPath
+        let side = hypot(bounds.width, bounds.height) + 2
+        gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        gradient.position = CGPoint(x: borderContainer.bounds.midX, y: borderContainer.bounds.midY)
+        CATransaction.commit()
+        startLEDIfNeeded()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { stopLED() } else { startLEDIfNeeded() }
+    }
+
+    private func startLEDIfNeeded() {
+        guard window != nil, bounds.width > 2, bounds.height > 2,
+              gradient.animation(forKey: animationKey) == nil else { return }
+        let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
+        rotation.fromValue = 0
+        rotation.toValue = Double.pi * 2
+        rotation.duration = 3.5
+        rotation.repeatCount = .infinity
+        rotation.timingFunction = CAMediaTimingFunction(name: .linear)
+        rotation.beginTime = gradient.convertTime(CACurrentMediaTime(), from: nil)
+            - CACurrentMediaTime().truncatingRemainder(dividingBy: rotation.duration)
+        gradient.add(rotation, forKey: animationKey)
+    }
+
+    func stopLED() { gradient.removeAnimation(forKey: animationKey) }
 }
 
 private struct CategoryActionButtonStyle: ButtonStyle {
@@ -1962,7 +2029,8 @@ private enum DashboardFileMetrics {
     static let rowHeight: CGFloat = 80
     static let textureRowHeight: CGFloat = 104
     static let rowSpacing: CGFloat = 12
-    static let listHorizontalInset: CGFloat = 4
+    // Original 12pt section padding + 6.5pt list inset.
+    static let listHorizontalInset: CGFloat = 18.5
 }
 
 // Keep the file label and its presentation independent of the catalog container.
