@@ -218,24 +218,6 @@ private struct EqualStatusCardGrid: Layout {
     }
 }
 
-// Resolve the two parts of the files section in one coordinate space.
-// Anchor preferences avoid geometry-driven state updates during scroll.
-private struct DashboardFileSectionAnchors {
-    var tabs: Anchor<CGRect>? = nil
-    var content: Anchor<CGRect>? = nil
-}
-
-private struct DashboardFileSectionBoundary: PreferenceKey {
-    static var defaultValue: DashboardFileSectionAnchors { DashboardFileSectionAnchors() }
-
-    static func reduce(value: inout DashboardFileSectionAnchors,
-                       nextValue: () -> DashboardFileSectionAnchors) {
-        let next = nextValue()
-        if let tabs = next.tabs { value.tabs = tabs }
-        if let content = next.content { value.content = content }
-    }
-}
-
 // Custom dashboard presentation. Existing Installed functionality remains available.
 private struct RoyalDashboardView: View {
     @Environment(\.licenseExpiry) private var licenseExpiry
@@ -528,18 +510,25 @@ private struct RoyalDashboardView: View {
     ]
 
     var body: some View {
-        GeometryReader { _ in
-            VStack(spacing: 8) {
-                // Status has its own frame, separate from the files section.
+        // One vertical scroll surface, matching the reference recording:
+        // the status, tabs and files all move together. No pinned section headers.
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 16) {
                 deviceInfoList
-                    .padding(.horizontal, 16)
                     .padding(.top, 43)
-                    .fixedSize(horizontal: false, vertical: true)
-                // The four fixed tabs are now inside the files section outline.
+
                 catalogPanel
-                    .padding(.horizontal, 16)
+
+                CommunityLinksButton().padding(.top, 3)
+                if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
+                if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
             }
+            .animation(nil, value: selectedCategory)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 76)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .accessibilityIdentifier("externalDashboardScroll")
         .overlay(alignment: .top) {
             // Float only the badge; no opaque full-width header.
             DashboardActiveUsersHeader()
@@ -635,67 +624,28 @@ private struct RoyalDashboardView: View {
 
     private var catalogPanel: some View {
         VStack(spacing: 0) {
-            // This header never participates in scrolling or category-content replacement.
+            // The tab bar is the first row of the file section, not a sticky header.
             middleCategoryBar
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .fixedSize(horizontal: false, vertical: true)
-                .anchorPreference(key: DashboardFileSectionBoundary.self, value: .bounds) {
-                    DashboardFileSectionAnchors(tabs: $0)
-                }
-                .zIndex(1)
+                .padding(8)
 
-            ScrollViewReader { scroll in
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            categoryPanel
-                            BotaoAtualizar3105()
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.top, 7)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.top, 4)
-                        .padding(.bottom, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .anchorPreference(key: DashboardFileSectionBoundary.self, value: .bounds) {
-                            DashboardFileSectionAnchors(content: $0)
-                        }
-                        .id("dashboardCategoryContentStart")
-
-                        // Keep the community link after the catalog, outside its outline.
-                        CommunityLinksButton().padding(.top, 3)
-                        if !recursos.erro.isEmpty { Text(recursos.erro).font(.caption).foregroundStyle(.red) }
-                        if !recursos.avisoMigracao.isEmpty { Text(recursos.avisoMigracao).font(.caption).foregroundStyle(Color(white: 0.72)) }
-                    }
-                    .animation(nil, value: selectedCategory)
-                    .padding(.bottom, 76)
-                }
-                .accessibilityIdentifier("externalDashboardScroll")
-                .onChange(of: selectedCategory) { _ in
-                    // Selecting another category starts its list at the top without moving the tabs.
-                    var transaction = Transaction(animation: nil)
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        scroll.scrollTo("dashboardCategoryContentStart", anchor: .top)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 16) {
+                categoryPanel
+                BotaoAtualizar3105()
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.top, 7)
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .overlayPreferenceValue(DashboardFileSectionBoundary.self) { anchors in
-            GeometryReader { geometry in
-                let tabsBottom = anchors.tabs.map { geometry[$0].maxY } ?? 0
-                let contentBottom = anchors.content.map { geometry[$0].maxY } ?? geometry.size.height
-                let outlineHeight = max(0, min(geometry.size.height, max(tabsBottom, contentBottom)))
-                RoundedRectangle(cornerRadius: 20)
-                    .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
-                    .frame(width: geometry.size.width, height: outlineHeight, alignment: .top)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // One outline around the tabs and files; the status keeps its own outline.
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(dashboardOutlineRed, lineWidth: 0.9)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
