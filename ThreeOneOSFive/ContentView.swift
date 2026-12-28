@@ -256,20 +256,19 @@ private struct RoyalDashboardView: View {
     @ViewBuilder
     private var remainingDaysRow: some View {
         if licenseIsLifetime {
-            infoRow("key.fill", label: "Validade", value: "Vitalícia", tint: Color(red: 1, green: 0.78, blue: 0.15), color: .green)
+            infoRow("key.fill", label: "Validade", value: "Vitalícia", tint: .yellow, color: .green)
         } else if let deadline = licenseExpiry {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let seconds = Int(max(0, deadline.timeIntervalSince(context.date)).rounded(.up))
-                // Show the countdown on one line without a minutes field.
-                // Seconds include the entire remainder of the current hour.
+                // Show days, hours, minutes and seconds on one line.
                 let remaining = seconds <= 0 ? "Expirada" :
-                    String(format: "%dd %02dh %02ds", seconds / 86400,
-                           (seconds % 86400) / 3600, seconds % 3600)
-                infoRow("key.fill", label: "Validade", value: remaining, tint: Color(red: 1, green: 0.78, blue: 0.15),
+                    String(format: "%dd %02dh %02dm %02ds", seconds / 86400,
+                           (seconds % 86400) / 3600, (seconds % 3600) / 60, seconds % 60)
+                infoRow("key.fill", label: "Validade", value: remaining, tint: .yellow,
                         color: seconds <= 86400 ? .red : .green)
             }
         } else {
-            infoRow("key.fill", label: "Validade", value: "—", tint: Color(red: 1, green: 0.78, blue: 0.15), color: Color(white: 0.65))
+            infoRow("key.fill", label: "Validade", value: "—", tint: .yellow, color: Color(white: 0.65))
         }
     }
 
@@ -468,7 +467,7 @@ private struct RoyalDashboardView: View {
                 deviceInfoList
                     .overlay {
                         RoundedRectangle(cornerRadius: 16)
-                            .strokeBorder(Color.red.opacity(0.75), lineWidth: 0.65)
+                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -708,7 +707,7 @@ private struct RoyalDashboardView: View {
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -734,7 +733,7 @@ private struct RoyalDashboardView: View {
                 .background(Color.black, in: RoundedRectangle(cornerRadius: 13))
                 .overlay {
                     RoundedRectangle(cornerRadius: 13)
-                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                        .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -1955,12 +1954,12 @@ private struct CommunityLinksButton: View {
 
 // Shared file-row dimensions (points) for the card and its thumbnails.
 private enum DashboardFileMetrics {
-    static let regularIcon: CGFloat = 47
+    static let regularIcon: CGFloat = 43
     // Give individual texture photos extra space without changing regular files.
-    static let textureIcon: CGFloat = 76
-    static let rowHeight: CGFloat = 80
-    static let textureRowHeight: CGFloat = 104
-    static let rowSpacing: CGFloat = 12
+    static let textureIcon: CGFloat = 70
+    static let rowHeight: CGFloat = 72
+    static let textureRowHeight: CGFloat = 94
+    static let rowSpacing: CGFloat = 10
     // Original 12pt section padding + 6.5pt list inset.
     static let listHorizontalInset: CGFloat = 18.5
 }
@@ -1990,7 +1989,7 @@ private struct DashboardFileRowContent: View, Equatable {
                 .overlay {
                     if texture {
                         RoundedRectangle(cornerRadius: 13)
-                            .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -2893,7 +2892,7 @@ struct TeusChatView: View {
                         Text("AVISO FIXADO").font(.system(size:10,weight:.bold)).tracking(1.1).foregroundStyle(Color.white)
                         Text(model.pin).font(.subheadline).foregroundStyle(Color.white).frame(maxWidth:.infinity,alignment:.leading)
                     }
-                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(Color.red,lineWidth:0.9)).padding(.horizontal,12).padding(.top,8)
+                }.padding(12).background(Color.black,in:RoundedRectangle(cornerRadius:16)).overlay(RoundedRectangle(cornerRadius:16).strokeBorder(dashboardSectionOutline,lineWidth:0.9)).padding(.horizontal,12).padding(.top,8)
             }
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
             if !voice.error.isEmpty { Text(voice.error).font(.caption).foregroundStyle(accent).padding(8).frame(maxWidth:.infinity) }
