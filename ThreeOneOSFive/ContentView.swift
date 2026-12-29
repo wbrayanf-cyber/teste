@@ -226,15 +226,16 @@ private struct RoyalDashboardView: View {
     private func infoRow(_ icon: String, label: String, value: String,
                          tint: Color, color: Color = .white) -> some View {
         HStack(spacing: 8) {
-            Text(label.uppercased())
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color(white: 0.68))
-                .lineLimit(1)
-            Spacer(minLength: 8)
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(tint)
+                .frame(width: 18)
                 .accessibilityHidden(true)
+            Text(label.uppercased())
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 8)
             Text(value)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .monospacedDigit()
@@ -1955,7 +1956,6 @@ private struct CommunityLinksButton: View {
 // Shared file-row dimensions (points) for the card and its thumbnails.
 private enum DashboardFileMetrics {
     static let regularIcon: CGFloat = 47
-    static let regularIconWidth: CGFloat = 56
     // Give individual texture photos extra space without changing regular files.
     static let textureIcon: CGFloat = 76
     static let rowHeight: CGFloat = 80
@@ -1984,17 +1984,9 @@ private struct DashboardFileRowContent: View, Equatable {
         HStack(spacing: 13) {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
-                .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIconWidth,
+                .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon,
                        height: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon)
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
-                .overlay {
-                    if texture {
-                        RoundedRectangle(cornerRadius: 13)
-                            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 14, weight: .heavy, design: .rounded))
@@ -2080,20 +2072,33 @@ private struct CatalogSkinIcon: View, Equatable {
         lhs.texture == rhs.texture && lhs.photoKey == rhs.photoKey
     }
 
+    private func iconOutline(radius: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: radius)
+            .strokeBorder(dashboardSectionOutline, lineWidth: 0.9)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     var body: some View {
         Group {
             if texture {
                 Group {
                     if loadedKey == photoKey, let thumbnail {
-                        Image(uiImage: thumbnail).resizable().scaledToFill()
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon)
+                            .clipShape(RoundedRectangle(cornerRadius: 13))
+                            .overlay { iconOutline(radius: 13) }
                     } else {
                         Image("ExternalFileIcon")
                             .resizable()
                             .interpolation(.high)
                             .scaledToFit()
-                            .frame(width: DashboardFileMetrics.regularIconWidth, height: DashboardFileMetrics.regularIcon)
+                            .frame(width: DashboardFileMetrics.regularIcon, height: DashboardFileMetrics.regularIcon)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay { iconOutline(radius: 12) }
                             .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon)
-                            .clipShape(RoundedRectangle(cornerRadius: 13))
                     }
                 }
                 .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon, alignment: .top)
@@ -2123,8 +2128,9 @@ private struct CatalogSkinIcon: View, Equatable {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: DashboardFileMetrics.regularIconWidth, height: DashboardFileMetrics.regularIcon)
+                    .frame(width: DashboardFileMetrics.regularIcon, height: DashboardFileMetrics.regularIcon)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay { iconOutline(radius: 12) }
             }
         }
         .accessibilityHidden(true)
