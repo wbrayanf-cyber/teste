@@ -223,27 +223,39 @@ private struct RoyalDashboardView: View {
         return names[identifier] ?? identifier
     }()
 
+    private func statusIcon(_ symbol: String, tint: Color, size: CGFloat = 34) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 17, weight: .semibold))
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(tint)
+            .rotationEffect(.degrees(symbol == "key.fill" ? -45 : 0))
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(tint.opacity(0.18), lineWidth: 0.65)
+            }
+            .accessibilityHidden(true)
+    }
+
     private func infoRow(_ icon: String, label: String, value: String,
                          tint: Color, color: Color = .white) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 22)
-                .accessibilityHidden(true)
+        HStack(spacing: 11) {
+            statusIcon(icon, tint: tint)
             Text(label)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .font(.system(size: 14, weight: .regular, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
+                .layoutPriority(1)
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: 40)
         .accessibilityElement(children: .combine)
     }
 
@@ -293,31 +305,43 @@ private struct RoyalDashboardView: View {
 
     private var deviceInfoList: some View {
         let supported = dispositivoSuportado
-        return VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "iphone")
-                    .font(.system(size: 20, weight: .medium))
-                    .accessibilityHidden(true)
-                Text(Self.phoneModelName)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                Spacer(minLength: 8)
-                Text("iOS \(AppInfo.osVersion)")
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                statusIcon("iphone", tint: .red, size: 31)
+                Text("Status do iPhone")
+                    .font(.system(size: 15, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 17, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .frame(minHeight: 46)
+
+            HStack(spacing: 11) {
+                statusIcon("iphone", tint: .white, size: 38)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Dispositivo")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(Color(white: 0.66))
+                    Text(Self.phoneModelName)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
+                    Text("iOS \(AppInfo.osVersion)")
+                        .font(.system(size: 13, weight: .regular, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color(white: 0.76))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
             .accessibilityElement(children: .combine)
+
             infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
                     label: "Suporte", value: supported ? "Suportado" : "Não suportado",
                     tint: supported ? .green : .red, color: supported ? .green : .red)
             remainingDaysRow
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 16)
