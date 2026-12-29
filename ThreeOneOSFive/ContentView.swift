@@ -227,31 +227,24 @@ private struct RoyalDashboardView: View {
                          tint: Color, color: Color = .white) -> some View {
         HStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 18)
+                .frame(width: 22)
                 .accessibilityHidden(true)
-            Text(label.uppercased())
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+            Text(label)
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 8)
             Text(value)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
-    }
-
-    private var statusDivider: some View {
-        Rectangle()
-            .fill(Color.white.opacity(0.14))
-            .frame(height: 0.5)
-            .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -303,7 +296,7 @@ private struct RoyalDashboardView: View {
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "iphone")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .accessibilityHidden(true)
                 Text(Self.phoneModelName)
                     .lineLimit(1)
@@ -314,19 +307,17 @@ private struct RoyalDashboardView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
-            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .font(.system(size: 17, weight: .semibold, design: .rounded))
             .foregroundStyle(.white)
-            .frame(minHeight: 40)
+            .frame(minHeight: 46)
             .accessibilityElement(children: .combine)
-            statusDivider
             infoRow(supported ? "checkmark.shield.fill" : "xmark.shield.fill",
                     label: "Suporte", value: supported ? "Suportado" : "Não suportado",
                     tint: supported ? .green : .red, color: supported ? .green : .red)
-            statusDivider
             remainingDaysRow
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 16)
