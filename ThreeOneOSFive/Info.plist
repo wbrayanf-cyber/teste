@@ -28,8 +28,6 @@
 	<false/>
 	<key>MinimumOSVersion</key>
 	<string>16.0</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Permitir gravar mensagens de voz quando você usar o microfone do chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>3105 needs access to photos for wallpaper customization.</string>
 	<key>UIApplicationSceneManifest</key>

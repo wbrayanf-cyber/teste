@@ -47,7 +47,6 @@ struct LicenseGateCloudflare<Content: View>: View {
     @Environment(\.openURL) private var openURL
 
     @State private var accessFieldFocused = false
-    @State private var loginKeyboardInset: CGFloat = 0
     @State private var showAccessKey = false
     @State private var key = ""
     @State private var loginPasteChangeCount: Int?
@@ -152,24 +151,24 @@ struct LicenseGateCloudflare<Content: View>: View {
         // uma publicação válida recebida pela outra consulta.
         guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               raw.keys.contains("appUpdate") else {
-            reportUpdate("A API não retornou os metadados da atualização.")
+            reportUpdate("API sem metadados de atualização")
             return
         }
         guard let envelope = try? JSONDecoder().decode(UpdateEnvelope.self, from: data) else {
             availableUpdate = nil
-            reportUpdate("Os metadados da publicação são inválidos.")
+            reportUpdate("Metadados de publicação inválidos")
             return
         }
         guard let update = envelope.appUpdate else {
             availableUpdate = nil
-            reportUpdate("Nenhuma versão foi publicada.")
+            reportUpdate("Nenhuma versão publicada")
             return
         }
         guard update.url != nil,
               let current = versionComponents(installedVersion),
               let published = versionComponents(update.version) else {
             availableUpdate = nil
-            reportUpdate("A versão ou o link é inválido.")
+            reportUpdate("Versão ou link inválido")
             return
         }
         if current.lexicographicallyPrecedes(published) {
@@ -390,7 +389,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         expiryDate = nil
         syncSessionTag = nil
         motivoLogin = "network"
-        message = "A conexão em tempo real está indisponível. Tente entrar novamente."
+        message = "Conexão em tempo real indisponível. Tente entrar novamente."
     }
 
     private func updateNotice(_ update: AppUpdate) -> some View {
@@ -421,7 +420,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     }
                     .font(.footnote.weight(.semibold))
                     if !update.notes.isEmpty {
-                        Rectangle().fill(externalThinOutline).frame(height: 0.9)
+                        Divider().overlay(Color(white: 0.22))
                         Text(update.notes)
                             .font(.subheadline)
                             .foregroundStyle(Color(white: 0.85))
@@ -448,7 +447,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 .padding(24)
                 .frame(maxWidth: 370)
                 .background(Color(white: 0.045), in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(externalThinOutline, lineWidth: 0.9))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(white: 0.18), lineWidth: 1))
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
               }
@@ -462,87 +461,55 @@ struct LicenseGateCloudflare<Content: View>: View {
     }
 
     private var loginScreen: some View {
-        // Measure the viewport without the keyboard. Only the scrollable form
-        // uses the keyboard inset; the movie and footer keep the same bounds.
         GeometryReader { geometry in
-            let safe = geometry.safeAreaInsets
-            let viewportWidth = geometry.size.width + safe.leading + safe.trailing
-            let viewportHeight = geometry.size.height + safe.top + safe.bottom
-            let formHeight = max(1, geometry.size.height - max(56, loginKeyboardInset))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
+                        VStack(spacing: 9) {
+                            Color.clear
+                                .frame(height: 118)
+                                .accessibilityHidden(true)
+                                .padding(.bottom, min(38, min(geometry.size.width, 440) * 0.09))
 
-            ZStack(alignment: .topLeading) {
-                ApprovedForestBackground()
-                    .frame(width: viewportWidth, height: viewportHeight)
-                    .offset(x: -safe.leading, y: -safe.top)
-                    .allowsHitTesting(false)
+                            Text("EXTERNAL iOS")
+                                .font(.system(size: 31, weight: .black, design: .rounded))
+                                .tracking(1.5)
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.center)
+                                .accessibilityAddTraits(.isHeader)
 
-                ScrollViewReader { reader in
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: max(12, min(20, min(geometry.size.width, 440) * 0.035))) {
-                            VStack(spacing: 9) {
-                                Color.clear
-                                    .frame(height: 118)
-                                    .accessibilityHidden(true)
-                                    .padding(.bottom, min(38, min(geometry.size.width, 440) * 0.09))
-
-                                Text("EXTERNAL")
-                                    .font(.system(size: 31, weight: .black, design: .rounded))
-                                    .tracking(1.5)
-                                    .foregroundStyle(.white)
-                                    .multilineTextAlignment(.center)
-                                    .accessibilityAddTraits(.isHeader)
-
-                                Text("Insira sua chave para liberar o app")
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(Color(white: 0.75))
-                                    .multilineTextAlignment(.center)
-                            }
-                            .frame(maxWidth: .infinity)
-
-                            holidayAccessCard(layoutWidth: min(geometry.size.width, 440))
+                            Text("Insira sua chave para liberar o app")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Color(white: 0.75))
+                                .multilineTextAlignment(.center)
                         }
-                        .padding(.horizontal, 6)
-                        .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
-                        .padding(.bottom, 24)
-                        .frame(maxWidth: 440)
-                        .frame(maxWidth: .infinity,
-                               minHeight: max(0, geometry.size.height - 56),
-                               alignment: .top)
+                        .frame(maxWidth: .infinity)
+
+                        holidayAccessCard(layoutWidth: min(geometry.size.width, 440))
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .frame(width: geometry.size.width, height: formHeight, alignment: .top)
-                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                        guard accessFieldFocused, loginKeyboardInset > 0 else { return }
-                        // With no explicit anchor, scroll only enough to reveal the field.
-                        withAnimation(.easeOut(duration: 0.20)) {
-                            reader.scrollTo("loginKeyInput")
-                        }
-                    }
+                    .padding(.horizontal, 6)
+                    .padding(.top, min(68, max(20, geometry.size.height * 0.085)))
+                    .padding(.bottom, 24)
+                    .frame(maxWidth: 440)
+                    .frame(maxWidth: .infinity,
+                           minHeight: max(0, geometry.size.height - 56),
+                           alignment: .top)
+
+                    holidayActivityBadge
+                        .padding(.bottom, 18)
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .bottom)
                 }
-
-                // Never reposition the live badge to the top of the keyboard.
-                holidayActivityBadge
-                    .padding(.bottom, 18)
-                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottom)
-                    .allowsHitTesting(false)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            .scrollDismissesKeyboard(.interactively)
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .background { ExternalScenicBackgroundView().ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .onAppear {
             showAccessKey = false
             accessFieldFocused = false
-            loginKeyboardInset = 0
             refreshLoginClipboardOffer()
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            updateLoginKeyboardInset(notification)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            withAnimation(.easeOut(duration: 0.20)) { loginKeyboardInset = 0 }
-        }
-        .onDisappear { loginKeyboardInset = 0 }
         .onChange(of: scenePhase) { phase in
             if phase != .active { showAccessKey = false }
         }
@@ -557,31 +524,6 @@ struct LicenseGateCloudflare<Content: View>: View {
         }
     }
 
-    // The keyboard changes the form's viewport, not the movie's geometry.
-    @MainActor
-    private func updateLoginKeyboardInset(_ notification: Notification) {
-        guard let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
-              let window = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .flatMap({ $0.windows })
-                .first(where: { $0.isKeyWindow }) else {
-            return
-        }
-
-        let keyboardRect = window.convert(endFrame, from: window.screen.coordinateSpace)
-        let overlap = window.bounds.intersection(keyboardRect)
-        let reachesBottom = keyboardRect.maxY >= window.bounds.maxY - 1
-        let inset: CGFloat = !overlap.isNull && reachesBottom
-            ? max(0, overlap.height - window.safeAreaInsets.bottom)
-            : 0
-
-        guard abs(loginKeyboardInset - inset) > 0.5 else { return }
-        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-        withAnimation(.easeOut(duration: max(0, duration))) {
-            loginKeyboardInset = inset
-        }
-    }
-
     private func holidayAccessCard(layoutWidth: CGFloat) -> some View {
         // Match the reference field's proportions at each iPhone screen width.
         // Reference: approximately 638 × 103 pixels on a 710 px-wide screen.
@@ -592,7 +534,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         let submitTopSpacing = max(0, layoutWidth * (28.0 / 710.0) - 8)
         let horizontalPadding = max(0, (layoutWidth - 12 - fieldWidth) / 2)
         let cardTopInset = layoutWidth * (32.0 / 710.0)
-        let cardBottomInset = max(12, layoutWidth * (22.0 / 710.0))
+        let cardBottomInset = layoutWidth * (2.0 / 710.0)
         return VStack(alignment: .leading, spacing: 8) {
             Text("CHAVE DE ACESSO")
                 .font(.caption.weight(.heavy))
@@ -632,10 +574,9 @@ struct LicenseGateCloudflare<Content: View>: View {
                         in: RoundedRectangle(cornerRadius: fieldCornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: fieldCornerRadius)
-                    .strokeBorder(accessFieldFocused ? Color(white: 0.44) :
-                                  externalThinOutline, lineWidth: 0.9)
+                    .strokeBorder(accessFieldFocused ? Color(red: 1, green: 0.31, blue: 0.36) :
+                                  Color.white.opacity(0.20), lineWidth: 1)
             }
-            .id("loginKeyInput")
 
             Button(action: submit) {
                 HStack(spacing: 10) {
@@ -668,7 +609,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 }
                 .overlay {
                     Capsule()
-                        .strokeBorder(externalThinOutline, lineWidth: 0.9)
+                        .strokeBorder(.white.opacity(0.13), lineWidth: 1)
                 }
                 .contentShape(Capsule())
             }
@@ -692,7 +633,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                         Text("Adquirir acesso")
                             .font(.system(size: 13, weight: .semibold))
                     }
-                    .foregroundStyle(Color(red: 0.20, green: 0.83, blue: 0.40))
+                    .foregroundStyle(Color(red: 1, green: 0.76, blue: 0.77))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -825,7 +766,7 @@ struct LicenseGateCloudflare<Content: View>: View {
         guard let deviceID = UIDevice.current.identifierForVendor?.uuidString else {
             ProtectedOnlineStorage.lock()
             authorized = false
-            message = "Não foi possível identificar o dispositivo."
+            message = "Não foi possível identificar este dispositivo."
             return
         }
 
@@ -886,7 +827,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                     authorized = false
                     expiryDate = nil
                     savedKey = ""
-                    message = "O servidor não retornou um prazo de validade válido."
+                    message = "O servidor não retornou uma validade válida."
                     return
                 }
 
@@ -907,7 +848,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                   Data(base64Encoded: protectionKey)?.count == 32 else {
                 ProtectedOnlineStorage.lock()
                 authorized = false
-                message = "Atualize o servidor para ativar a proteção dos arquivos."
+                message = "Atualize o servidor para habilitar a proteção dos arquivos."
                 return
             }
             let needsMigration = !authorized
@@ -945,7 +886,7 @@ struct LicenseGateCloudflare<Content: View>: View {
                 syncSessionTag = nil
                 authorized = false
                 expiryDate = nil
-                message = "A sincronização de chaves está indisponível. Atualize o servidor."
+                message = "Sincronização de chaves indisponível. Atualize o servidor."
                 return
             }
             syncSessionTag = tag
@@ -970,120 +911,127 @@ struct LicenseGateCloudflare<Content: View>: View {
             if error is ProtectedOnlineStorage.StorageError {
                 message = "Não foi possível preparar os arquivos protegidos. Tente novamente."
             } else {
-                message = error is URLError ? "Falha na conexão. Tente novamente." : "Não foi possível concluir a validação. Tente novamente."
+                message = error is URLError ? "Falha de conexão. Tente novamente." : "Não foi possível concluir a validação. Tente novamente."
             }
         }
     }
 }
 
-/// Decorative, local animated background. It never intercepts touches.
-/// Add the bundled movie and ForestBackdrop asset to your app target.
-@MainActor
-public struct ApprovedForestBackground: View {
-    @Environment(\.scenePhase) private var scenePhase
+// Scenic wallpaper for the login screen.
+private struct ExternalScenicBackgroundView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let isVisible: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
-    public init(isVisible: Bool = true) {
-        self.isVisible = isVisible
-    }
-
-    public var body: some View {
-        GeometryReader { proxy in
+    var body: some View {
+        GeometryReader { geometry in
             ZStack {
-                Color.black
-                Image("ForestBackdrop")
+                Color(red: 0.08, green: 0.012, blue: 0.025)
+                Image("ExternalScenicBackground")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
 
-                if !reduceMotion, isVisible,
-                   let url = Bundle.main.url(forResource: "Floresta_Fluxo_Continuo",
-                                             withExtension: "mp4") {
-                    ForestMovieSurface(
-                        url: url,
-                        shouldPlay: scenePhase == .active
-                    )
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+                ExternalLoginVideoBackground(playing: scenePhase == .active && !reduceMotion)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
-                }
 
-                // Preserve the current login's readability without replacing the video.
                 LinearGradient(
-                    colors: [Color.black.opacity(0.12), Color.black.opacity(0.35),
-                             Color.black.opacity(0.18)],
-                    startPoint: .top, endPoint: .bottom
-                )
+                    stops: [.init(color: .black.opacity(0.04), location: 0),
+                            .init(color: Color(red: 0.05, green: 0.008, blue: 0.02).opacity(0.10),
+                                  location: 0.40),
+                            .init(color: .black.opacity(0.06), location: 0.74),
+                            .init(color: .black.opacity(0.12), location: 1)],
+                    startPoint: .top, endPoint: .bottom)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
-            .clipped()
         }
+        .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-@MainActor
-private final class ForestPlayerSurface: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
-    var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-}
+// Play a bundled, silent MP4 continuously behind the interface. The static image
+// stays underneath, so slow loading, reduced motion, or a missing resource
+// fallback never blocks access to the form.
+private struct ExternalLoginVideoBackground: UIViewRepresentable {
+    let playing: Bool
 
-@MainActor
-private struct ForestMovieSurface: UIViewRepresentable {
-    let url: URL
-    let shouldPlay: Bool
-
-    final class Coordinator {
-        // Keep the looper alive for the entire visible lifetime of the view.
-        let player = AVQueuePlayer()
-        private var looper: AVPlayerLooper?
-
-        init(url: URL) {
-            player.isMuted = true
-            player.preventsDisplaySleepDuringVideoPlayback = false
-            looper = AVPlayerLooper(player: player,
-                                   templateItem: AVPlayerItem(url: url))
-        }
-
-        func setPlaying(_ playing: Bool) {
-            if playing {
-                if player.rate == 0 { player.play() }
-            } else {
-                player.pause()
-            }
-        }
-
-        func stop() {
-            player.pause()
-            looper?.disableLooping()
-            looper = nil
-            player.removeAllItems()
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(url: url) }
-
-    func makeUIView(context: Context) -> ForestPlayerSurface {
-        let view = ForestPlayerSurface()
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
-        view.clipsToBounds = true
-        view.videoLayer.videoGravity = .resizeAspectFill
-        view.videoLayer.player = context.coordinator.player
-        context.coordinator.setPlaying(shouldPlay)
+    func makeUIView(context: Context) -> ExternalLoginVideoSurface {
+        let view = ExternalLoginVideoSurface()
+        view.prepare()
+        view.setPlaying(playing)
         return view
     }
 
-    func updateUIView(_ uiView: ForestPlayerSurface, context: Context) {
-        context.coordinator.setPlaying(shouldPlay)
+    func updateUIView(_ uiView: ExternalLoginVideoSurface, context: Context) {
+        uiView.setPlaying(playing)
     }
 
-    static func dismantleUIView(_ uiView: ForestPlayerSurface,
-                                coordinator: Coordinator) {
-        coordinator.stop()
-        uiView.videoLayer.player = nil
+    static func dismantleUIView(_ uiView: ExternalLoginVideoSurface, coordinator: ()) {
+        uiView.stop()
+    }
+}
+
+private final class ExternalLoginVideoSurface: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    private var videoLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private var queue: AVQueuePlayer?
+    private var looper: AVPlayerLooper?
+    private var readyObservation: NSKeyValueObservation?
+    private var wantsPlayback = false
+
+    func prepare() {
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        alpha = 0
+        guard let url = Bundle.main.url(forResource: "ExternalSpaceBackground", withExtension: "mp4") else {
+            return
+        }
+
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        player.volume = 0
+        player.allowsExternalPlayback = false
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        let item = AVPlayerItem(url: url)
+        looper = AVPlayerLooper(player: player, templateItem: item)
+        queue = player
+        videoLayer.videoGravity = .resizeAspectFill
+        videoLayer.player = player
+        readyObservation = videoLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) {
+            [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshVisibility()
+            }
+        }
+    }
+
+    func setPlaying(_ playing: Bool) {
+        wantsPlayback = playing
+        if playing {
+            queue?.play()
+        } else {
+            queue?.pause()
+        }
+        refreshVisibility()
+    }
+
+    private func refreshVisibility() {
+        alpha = wantsPlayback && videoLayer.isReadyForDisplay ? 1 : 0
+    }
+
+    func stop() {
+        wantsPlayback = false
+        queue?.pause()
+        readyObservation?.invalidate()
+        readyObservation = nil
+        looper?.disableLooping()
+        looper = nil
+        queue?.removeAllItems()
+        videoLayer.player = nil
+        queue = nil
+        alpha = 0
     }
 }
 
