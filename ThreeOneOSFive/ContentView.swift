@@ -1954,12 +1954,13 @@ private struct CommunityLinksButton: View {
 
 // Shared file-row dimensions (points) for the card and its thumbnails.
 private enum DashboardFileMetrics {
-    static let regularIcon: CGFloat = 43
+    static let regularIcon: CGFloat = 47
+    static let regularIconWidth: CGFloat = 56
     // Give individual texture photos extra space without changing regular files.
-    static let textureIcon: CGFloat = 70
-    static let rowHeight: CGFloat = 72
-    static let textureRowHeight: CGFloat = 94
-    static let rowSpacing: CGFloat = 10
+    static let textureIcon: CGFloat = 76
+    static let rowHeight: CGFloat = 80
+    static let textureRowHeight: CGFloat = 104
+    static let rowSpacing: CGFloat = 12
     // Original 12pt section padding + 6.5pt list inset.
     static let listHorizontalInset: CGFloat = 18.5
 }
@@ -1983,7 +1984,7 @@ private struct DashboardFileRowContent: View, Equatable {
         HStack(spacing: 13) {
             CatalogSkinIcon(photo: photo, texture: texture)
                 .equatable()
-                .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon,
+                .frame(width: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIconWidth,
                        height: texture ? DashboardFileMetrics.textureIcon : DashboardFileMetrics.regularIcon)
                 .clipShape(RoundedRectangle(cornerRadius: texture ? 13 : 12))
                 .overlay {
@@ -2089,7 +2090,8 @@ private struct CatalogSkinIcon: View, Equatable {
                         Image("ExternalFileIcon")
                             .resizable()
                             .interpolation(.high)
-                            .scaledToFill()
+                            .scaledToFit()
+                            .frame(width: DashboardFileMetrics.regularIconWidth, height: DashboardFileMetrics.regularIcon)
                             .frame(width: DashboardFileMetrics.textureIcon, height: DashboardFileMetrics.textureIcon)
                             .clipShape(RoundedRectangle(cornerRadius: 13))
                     }
@@ -2120,8 +2122,8 @@ private struct CatalogSkinIcon: View, Equatable {
                 Image("ExternalFileIcon")
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: DashboardFileMetrics.regularIcon, height: DashboardFileMetrics.regularIcon)
+                    .scaledToFit()
+                    .frame(width: DashboardFileMetrics.regularIconWidth, height: DashboardFileMetrics.regularIcon)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
         }
